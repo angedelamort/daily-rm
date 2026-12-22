@@ -124,7 +124,11 @@ func writeBook(id string) error {
 	if err := os.MkdirAll(filepath.Join(documentDir, id), 0o755); err != nil {
 		return err
 	}
-	return os.MkdirAll(filepath.Join(documentDir, id+".thumbnails"), 0o755)
+	thumbDir := filepath.Join(documentDir, id+".thumbnails")
+	if err := os.MkdirAll(thumbDir, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(thumbDir, pageID+".png"), shortcutThumb(), 0o644)
 }
 
 func writeJSON(path string, v any) error {

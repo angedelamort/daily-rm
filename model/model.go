@@ -365,17 +365,28 @@ type HomePage struct {
 	Hits         []HitBox     `json:"hits"`
 }
 
+// SuspendStory is a short title shown on the sleep dashboard.
+type SuspendStory struct {
+	Title     string
+	Category  string
+	ImagePath string
+}
+
 // SuspendView is everything needed to draw the sleep dashboard.
 type SuspendView struct {
-	Now       time.Time
-	Timezone  string
-	Language  string
-	Weather   Weather
-	Agenda    Agenda
-	Quote     string
-	ShowQuote bool
-	Battery   *int
-	Wifi      string
-	UpdatedAt time.Time
-	Stale     bool
+	Now        time.Time
+	Timezone   string
+	Language   string
+	Weather    Weather
+	Agenda     Agenda
+	ShowAgenda bool
+	Quote      string
+	ShowQuote  bool
+	LastRead   *SuspendStory
+	Headlines  []SuspendStory
+	Sports     SportsChip
+	Battery    *int
+	Wifi       string
+	UpdatedAt  time.Time
+	Stale      bool
 }

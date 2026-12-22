@@ -9,6 +9,7 @@ import (
 	"image/draw"
 	"image/png"
 	"log"
+	"os"
 	"strconv"
 	"strings"
 
@@ -41,6 +42,7 @@ const (
 	viewArticle
 	viewSettings
 	viewKeyboard
+	viewSuspendPreview
 )
 
 const idleTimeout = 10 * time.Minute
@@ -94,7 +96,7 @@ func (a *App) settingRows() []string {
 		rows = append(rows, "install")
 	}
 	if dailysuspend.Installed() {
-		rows = append(rows, "suspend-remove")
+		rows = append(rows, "suspend-refresh", "suspend-remove")
 	} else {
 		rows = append(rows, "suspend-install")
 	}
@@ -110,7 +112,7 @@ func (a *App) settingsActions() []string {
 		action = append(action, "install")
 	}
 	if dailysuspend.Installed() {
-		action = append(action, "suspend-remove")
+		action = append(action, "suspend-refresh", "suspend-remove")
 	} else {
 		action = append(action, "suspend-install")
 	}
@@ -217,6 +219,11 @@ func (a *App) handle(ctx context.Context, e input.Event) error {
 	switch a.view {
 	case viewSettings, viewKeyboard:
 		return a.handleSettings(ctx, e)
+	case viewSuspendPreview:
+		if e.Kind == input.Tap || e.Kind == input.KeyHome || e.Kind == input.KeyLeft || e.Kind == input.KeyRight {
+			a.openSettings(a.tr("set_suspend_refreshed"))
+		}
+		return nil
 	case viewArticle:
 		return a.handleArticle(e)
 	case viewTeam:
@@ -579,6 +586,7 @@ func (a *App) drawSettings() {
 		"install":         a.tr("set_install"),
 		"suspend-install": a.tr("set_suspend_install"),
 		"suspend-remove":  a.tr("set_suspend_remove"),
+		"suspend-refresh": a.tr("set_suspend_refresh"),
 		"book-install":    a.tr("set_book_install"),
 		"cache":           a.tr("set_cache"),
 		"save":            a.tr("set_save"),
@@ -699,6 +707,8 @@ func (a *App) activateSetting(ctx context.Context, id string) error {
 			return nil
 		}
 		return &update.RestartRequired{Path: path}
+	case id == "suspend-refresh":
+		return a.refreshSuspendScreen()
 	case id == "suspend-install":
 		if err := update.EnsureSuspend(ctx); err != nil {
 			a.settingsMsg = err.Error()
@@ -748,6 +758,44 @@ func (a *App) activateSetting(ctx context.Context, id string) error {
 		return context.Canceled
 	}
 	return nil
+}
+
+func (a *App) refreshSuspendScreen() error {
+	a.settingsMsg = a.tr("set_suspend_refreshing")
+	a.drawSettings()
+	cfg, err := dailysuspend.Load()
+	if err != nil {
+		cfg = &dailysuspend.Config{}
+	}
+	if a.cfg.ServerURL != "" {
+		cfg.ServerURL = a.cfg.ServerURL
+	}
+	if a.cfg.Token != "" {
+		cfg.Token = a.cfg.Token
+	}
+	if cfg.ServerURL == "" || cfg.Token == "" {
+		a.settingsMsg = a.tr("set_need_setup")
+		a.drawSettings()
+		return nil
+	}
+	hash, _, err := dailysuspend.FetchFresh(cfg)
+	if err != nil {
+		a.settingsMsg = err.Error()
+		a.drawSettings()
+		return nil
+	}
+	_ = dailysuspend.Report(cfg, map[string]any{
+		"at": time.Now().UTC(), "slot": "manual", "result": "success", "stage": "download",
+		"image_hash": hash, "agent_version": update.Version, "battery": battery.Percent(), "wifi": "up",
+	})
+	b, err := os.ReadFile(dailysuspend.ImagePath())
+	if err != nil {
+		a.settingsMsg = err.Error()
+		a.drawSettings()
+		return nil
+	}
+	a.view = viewSuspendPreview
+	return a.drawPNG(b, true)
 }
 
 func (a *App) beginEdit(field int, value string) {

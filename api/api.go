@@ -750,6 +750,9 @@ func (s *Server) reportDevice(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deviceSuspend(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("force") == "1" {
+		s.App.Invalidate()
+	}
 	b, h, err := s.App.SuspendImage()
 	if err != nil {
 		writeErr(w, 500, err.Error())

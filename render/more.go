@@ -212,6 +212,7 @@ func DrawTabletSettings(lang, server, font string, installReady bool) *image.Gra
 		"install":         i18n.T(lang, "set_install"),
 		"suspend-install": i18n.T(lang, "set_suspend_install"),
 		"suspend-remove":  i18n.T(lang, "set_suspend_remove"),
+		"suspend-refresh": i18n.T(lang, "set_suspend_refresh"),
 		"book-install":    i18n.T(lang, "set_book_install"),
 		"cache":           i18n.T(lang, "set_cache"),
 		"save":            i18n.T(lang, "set_save"),

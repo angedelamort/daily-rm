@@ -40,7 +40,13 @@ func TestDrawSuspendSize(t *testing.T) {
 			},
 			Sunrise: "06:47", Sunset: "19:12",
 		},
-		Quote: "Small, consistent steps lead to big results.",
+		Quote:    "Small, consistent steps lead to big results.",
+		LastRead: &model.SuspendStory{Title: "A quiet morning briefing", Category: "World"},
+		Headlines: []model.SuspendStory{
+			{Title: "City council votes on the transit plan", Category: "World"},
+			{Title: "New battery lasts a full week", Category: "Technology"},
+		},
+		Sports: model.SportsChip{Visible: true, HomeAbbr: "MTL", AwayAbbr: "CBJ", When: "Tonight 19:00"},
 	})
 	if img.Bounds().Dx() != model.EinkWidth || img.Bounds().Dy() != model.EinkHeight {
 		t.Fatalf("size %v", img.Bounds())
@@ -84,6 +90,34 @@ func TestHomeHitLayoutHidesStripsOffFrontPage(t *testing.T) {
 	}
 	if cat.Hero.Hit.Y >= 372 {
 		t.Fatalf("category hero should move up, y=%d", cat.Hero.Hit.Y)
+	}
+	if len(cat.Cards) == 0 {
+		cat.Cards = []model.Card{{ArticleID: 2}}
+		LayoutHome(&cat)
+	}
+	if cat.Cards[0].Hit.H <= 620 {
+		t.Fatalf("category cards should fill down to the pager, h=%d", cat.Cards[0].Hit.H)
+	}
+}
+
+func TestDrawHomeSize(t *testing.T) {
+	page := model.HomePage{
+		Language: "fr",
+		Date:     "mar. 22 déc. 2026",
+		Updated:  "15:02",
+		Category: "top",
+		Pages:    3,
+		Hero:     &model.Card{ArticleID: 1, Category: "Monde", Title: "Universités américaines et athlètes étrangers", Synopsis: "Match opposant deux universités.", ReadMinutes: 5},
+		Cards: []model.Card{
+			{ArticleID: 2, Category: "Monde", Title: "Annulation de seul ensemble", Synopsis: "À quelques jours de Noël.", ReadMinutes: 4},
+		},
+		Weather: model.Weather{Current: model.CurrentWX{TempC: -2, FeelsC: -6, Icon: "cloud"}, Label: "Montréal"},
+		Sports:  model.SportsChip{Visible: true, HomeAbbr: "MTL", AwayAbbr: "CBJ", When: "Ce soir 19:00"},
+	}
+	LayoutHome(&page)
+	img := DrawHome(page, nil)
+	if img.Bounds().Dx() != model.EinkWidth || img.Bounds().Dy() != model.EinkHeight {
+		t.Fatalf("size %v", img.Bounds())
 	}
 }
 

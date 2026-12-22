@@ -81,12 +81,10 @@ func LayoutHome(page *model.HomePage) {
 			page.Hero.Hit = model.HitBox{ID: fmt.Sprintf("article:%d", page.Hero.ArticleID), X: 48, Y: top, W: 1308, H: 460}
 		}
 		cardY := top + 500
-		if page.ShowStrips {
-			cardY = 872
-		}
+		cardH := 1520 - cardY
 		for i := range page.Cards {
 			x := 48 + i*444
-			page.Cards[i].Hit = model.HitBox{ID: fmt.Sprintf("article:%d", page.Cards[i].ArticleID), X: x, Y: cardY, W: 420, H: 620}
+			page.Cards[i].Hit = model.HitBox{ID: fmt.Sprintf("article:%d", page.Cards[i].ArticleID), X: x, Y: cardY, W: 420, H: cardH}
 		}
 		return
 	}
@@ -140,27 +138,27 @@ func HomeHitLayout(page model.HomePage) []model.HitBox {
 func DrawHome(page model.HomePage, images map[int64]image.Image) *image.Gray {
 	lang := i18n.Norm(page.Language)
 	img := newCanvas()
-	drawText(img, 48, 78, i18n.T(lang, "app_name"), 48, 'b', ink)
-	drawText(img, 48, 112, i18n.T(lang, "tagline"), 18, 'r', muted)
-	drawCentered(img, image.Rect(360, 18, 1044, 62), page.Date, 28, 'b', ink)
+	drawText(img, 48, 78, i18n.T(lang, "app_name"), 54, 'b', ink)
+	drawText(img, 48, 114, i18n.T(lang, "tagline"), 24, 'b', soft)
 	batt := 0
 	battLabel := "—%"
 	if page.Battery != nil {
 		batt = *page.Battery
 		battLabel = fmt.Sprintf("%d%%", batt)
 	}
+	drawRight(img, 1076, 56, page.Date, 30, 'b', ink)
 	DrawUIIcon(img, "settings", image.Rect(1092, 28, 1144, 80))
 	DrawUIIcon(img, batteryIcon(batt), image.Rect(1156, 32, 1204, 76))
-	drawText(img, 1212, 64, battLabel, 22, 'b', ink)
+	drawText(img, 1212, 66, battLabel, 26, 'b', ink)
 	if page.Updated != "" {
-		drawCentered(img, image.Rect(360, 64, 1044, 108), "~ "+i18n.T(lang, "last_updated")+" "+page.Updated+" ~", 18, 'r', muted)
+		drawRight(img, 1076, 108, i18n.T(lang, "last_updated")+" "+page.Updated, 24, 'r', soft)
 	}
-	hline(img, 36, 1368, 128, 2)
+	hline(img, 36, 1368, 132, 2)
 
 	if HomeShowsStrips(page) {
 		drawHomeStrips(img, page, lang)
 	} else if page.SectionTitle != "" {
-		drawText(img, 48, 178, page.SectionTitle, 36, 'b', ink)
+		drawText(img, 48, 182, page.SectionTitle, 42, 'b', ink)
 		hline(img, 36, 1368, 198, 2)
 	}
 
@@ -175,12 +173,18 @@ func DrawHome(page model.HomePage, images map[int64]image.Image) *image.Gray {
 		hr := image.Rect(hit.X, hit.Y, hit.X+652, hit.Y+hit.H-12)
 		drawCover(img, images[hero.ArticleID], hr)
 		tx := 730
-		drawText(img, tx, hit.Y+38, strings.ToUpper(hero.Category), 18, 'b', muted)
-		drawWrapped(img, tx, hit.Y+98, 620, 3, 36, 44, 'b', ink, hero.Title)
-		drawWrapped(img, tx, hit.Y+248, 620, 3, 22, 30, 'r', muted, hero.Synopsis)
-		drawText(img, tx, hit.Y+388, fmt.Sprintf(i18n.T(lang, "min_read"), hero.ReadMinutes), 18, 'r', muted)
+		y := hit.Y + 40
+		drawText(img, tx, y, strings.ToUpper(hero.Category), 24, 'b', soft)
+		y += 52
+		n := drawWrapped(img, tx, y, 620, 3, 40, 48, 'b', ink, hero.Title)
+		if n < 1 {
+			n = 1
+		}
+		y += n*48 + 18
+		drawWrapped(img, tx, y, 620, 3, 26, 34, 'r', ink, hero.Synopsis)
+		drawText(img, tx, hit.Y+400, fmt.Sprintf(i18n.T(lang, "min_read"), hero.ReadMinutes), 24, 'r', soft)
 		if hero.Unread {
-			fill(img, image.Rect(712, hit.Y+20, 722, hit.Y+30), ink)
+			fill(img, image.Rect(712, hit.Y+20, 724, hit.Y+32), ink)
 		}
 		hline(img, 36, 1368, hit.Y+hit.H+16, 2)
 		for _, c := range page.Cards {
@@ -197,7 +201,7 @@ func DrawHome(page model.HomePage, images map[int64]image.Image) *image.Gray {
 		}
 	}
 
-	drawPagerDots(img, page.Page, page.Pages, homePagerY)
+	drawPager(img, page.Page, page.Pages)
 
 	buttons := homeButtons(page)
 	for i, b := range buttons {
@@ -210,21 +214,21 @@ func DrawHome(page model.HomePage, images map[int64]image.Image) *image.Gray {
 		if uiAsset(icon) == nil {
 			icon = "rss"
 		}
-		DrawUIIcon(img, icon, image.Rect(r.Min.X+16, r.Min.Y+18, r.Min.X+72, r.Min.Y+74))
+		DrawUIIcon(img, icon, image.Rect(r.Min.X+18, r.Min.Y+16, r.Min.X+78, r.Min.Y+76))
 		label := b.Label
 		if label == "" {
 			label = i18n.Category(lang, b.ID)
 		}
-		drawText(img, r.Min.X+84, r.Min.Y+58, label, 22, 'b', ink)
+		drawHomeButtonLabel(img, image.Rect(r.Min.X+88, r.Min.Y, r.Max.X-12, r.Max.Y), label)
 	}
 	_ = time.Now
 	return img
 }
 
 func drawHomeStrips(img *image.Gray, page model.HomePage, lang string) {
-	DrawWeatherIcon(img, 48, 150, 80, page.Weather.Current.Icon)
-	drawText(img, 140, 200, degC(page.Weather.Current.TempC), 42, 'b', ink)
-	drawText(img, 140, 232, i18n.T(lang, "feels_like")+" "+degC(page.Weather.Current.FeelsC), 18, 'r', muted)
+	DrawWeatherIcon(img, 48, 154, 88, page.Weather.Current.Icon)
+	drawText(img, 148, 208, degC(page.Weather.Current.TempC), 54, 'b', ink)
+	drawText(img, 148, 246, i18n.T(lang, "feels_like")+" "+degC(page.Weather.Current.FeelsC), 24, 'r', soft)
 	parts := []struct {
 		label string
 		p     model.DayPart
@@ -235,61 +239,78 @@ func drawHomeStrips(img *image.Gray, page model.HomePage, lang string) {
 		{i18n.T(lang, "evening"), page.Weather.Evening, 720},
 	}
 	for _, p := range parts {
-		drawCentered(img, image.Rect(p.x, 148, p.x+170, 176), p.label, 18, 'b', ink)
-		DrawWeatherIcon(img, p.x+50, 180, 56, p.p.Icon)
-		drawCentered(img, image.Rect(p.x, 250, p.x+170, 278), degC(p.p.TempC), 22, 'b', ink)
-		drawCentered(img, image.Rect(p.x, 280, p.x+170, 308), fmt.Sprintf("%d%%", p.p.PrecipChance), 16, 'r', muted)
+		drawCentered(img, image.Rect(p.x, 148, p.x+170, 180), p.label, 24, 'b', ink)
+		DrawWeatherIcon(img, p.x+52, 184, 58, p.p.Icon)
+		drawCentered(img, image.Rect(p.x, 248, p.x+170, 280), degC(p.p.TempC), 28, 'b', ink)
+		drawCentered(img, image.Rect(p.x, 282, p.x+170, 314), fmt.Sprintf("%d%%", p.p.PrecipChance), 24, 'r', soft)
 	}
-	vline(img, 920, 148, 330, 2)
+	vline(img, 920, 148, 336, 2)
 	if page.Sports.Visible {
 		matchup := page.Sports.HomeAbbr
 		if page.Sports.AwayAbbr != "" {
 			matchup += "   vs   " + page.Sports.AwayAbbr
 		}
-		drawCentered(img, image.Rect(940, 160, 1360, 200), matchup, 26, 'b', ink)
+		drawCentered(img, image.Rect(940, 164, 1360, 214), matchup, 32, 'b', ink)
 		when := page.Sports.When
 		if page.Sports.Score != "" {
 			when = page.Sports.Score + "  " + page.Sports.When
 		}
-		drawCentered(img, image.Rect(940, 230, 1360, 280), when, 28, 'b', ink)
+		drawCentered(img, image.Rect(940, 230, 1360, 286), when, 32, 'b', ink)
 	} else {
-		drawCentered(img, image.Rect(940, 200, 1360, 260), page.Weather.Label, 22, 'r', muted)
+		drawCentered(img, image.Rect(940, 200, 1360, 270), page.Weather.Label, 26, 'r', soft)
 	}
 	hline(img, 36, 1368, 348, 2)
 }
 
 func drawCard(img *image.Gray, c model.Card, src image.Image, r image.Rectangle, lang string, compact bool) {
-	photoPct := 42
-	titleLines, titleSize, titleLead := 3, 24, 30
-	synLines, synSize, synLead := 2, 18, 24
+	photoPct := 40
+	titleLines, titleSize, titleLead := 3, 32, 38
+	synLines, synSize, synLead := 2, 24, 30
+	catSize, readSize := 22, 22
 	if compact {
-		photoPct = 40
-		titleLines, titleSize, titleLead = 2, 22, 26
-		synLines, synSize, synLead = 2, 16, 21
+		photoPct = 36
+		titleLines, titleSize, titleLead = 2, 28, 34
+		synLines, synSize, synLead = 2, 22, 28
 	}
 	photoH := r.Dy() * photoPct / 100
+	if !compact {
+		textNeed := 30 + 34 + titleLines*titleLead + 10 + synLines*synLead + 14 + readSize + 16
+		if room := r.Dy() - textNeed; room > photoH {
+			photoH = room
+		}
+	}
 	pr := image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+photoH)
 	drawCover(img, src, pr)
-	y := pr.Max.Y + 28
-	drawText(img, r.Min.X, y, strings.ToUpper(c.Category), 16, 'b', muted)
+	y := pr.Max.Y + 30
+	drawText(img, r.Min.X, y, strings.ToUpper(c.Category), catSize, 'b', soft)
 	y += 34
 	n := drawWrapped(img, r.Min.X, y, r.Dx(), titleLines, titleSize, titleLead, 'b', ink, c.Title)
 	if n < 1 {
 		n = 1
 	}
-	y += n*titleLead + 8
-	n = drawWrapped(img, r.Min.X, y, r.Dx(), synLines, synSize, synLead, 'r', muted, c.Synopsis)
+	y += n*titleLead + 10
+	n = drawWrapped(img, r.Min.X, y, r.Dx(), synLines, synSize, synLead, 'r', ink, c.Synopsis)
 	if n < 1 {
 		n = 0
 	}
-	y += n*synLead + 12
+	y += n*synLead + 14
 	if y > r.Max.Y-8 {
 		y = r.Max.Y - 8
 	}
-	drawText(img, r.Min.X, y, fmt.Sprintf(i18n.T(lang, "min_read"), c.ReadMinutes), 16, 'r', muted)
+	drawText(img, r.Min.X, y, fmt.Sprintf(i18n.T(lang, "min_read"), c.ReadMinutes), readSize, 'r', soft)
 	if c.Unread {
-		fill(img, image.Rect(r.Max.X-14, r.Min.Y+8, r.Max.X-4, r.Min.Y+18), ink)
+		fill(img, image.Rect(r.Max.X-16, r.Min.Y+8, r.Max.X-4, r.Min.Y+20), ink)
 	}
+}
+
+func drawPager(img *image.Gray, page, pages int) {
+	prev := image.Rect(36, 1536, 256, 1624)
+	next := image.Rect(1148, 1536, 1368, 1624)
+	outline(img, prev, 2)
+	outline(img, next, 2)
+	DrawUIIcon(img, "chevron_left", image.Rect(prev.Min.X+78, prev.Min.Y+16, prev.Min.X+142, prev.Min.Y+72))
+	DrawUIIcon(img, "chevron_right", image.Rect(next.Min.X+78, next.Min.Y+16, next.Min.X+142, next.Min.Y+72))
+	drawPagerDots(img, page, pages, homePagerY)
 }
 
 func drawPagerDots(img *image.Gray, page, pages, cy int) {
@@ -310,11 +331,26 @@ func drawPagerDots(img *image.Gray, page, pages, cy int) {
 	for i := 0; i < pages; i++ {
 		cx := dx + i*32 + 12
 		if i == page {
-			circle(img, cx, cy, 9, color.Gray{Y: 0}, true)
+			circle(img, cx, cy, 10, color.Gray{Y: 0}, true)
 		} else {
-			circle(img, cx, cy, 9, color.Gray{Y: 0}, false)
+			circle(img, cx, cy, 10, color.Gray{Y: 0}, false)
 		}
 	}
+}
+
+func drawHomeButtonLabel(img *image.Gray, r image.Rectangle, label string) {
+	size := 32
+	for size > 24 && textWidth(face(size, 'b'), label) > r.Dx() {
+		size--
+	}
+	drawCentered(img, r, label, size, 'b', ink)
+}
+
+func drawRight(img *image.Gray, right, y int, s string, size int, kind byte, col color.Color) {
+	if s == "" {
+		return
+	}
+	drawText(img, right-textWidth(face(size, kind), s), y, s, size, kind, col)
 }
 
 // HomeGridLater is the number of cards on pages after the hero page.

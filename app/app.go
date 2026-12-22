@@ -70,23 +70,42 @@ func (a *App) SuspendView() model.SuspendView {
 	if st.QuotesEnabled {
 		quote = pickQuote(st.Quotes, time.Now().In(a.loc()), st.Language)
 	}
+	lang := i18n.Norm(st.Language)
 	v := model.SuspendView{
-		Now:       time.Now(),
-		Timezone:  st.Timezone,
-		Language:  i18n.Norm(st.Language),
-		Weather:   wx,
-		Agenda:    ag,
-		Quote:     quote,
-		ShowQuote: st.QuotesEnabled,
-		UpdatedAt: time.Now(),
-		Wifi:      "up",
-		Stale:     wx.Stale || ag.Stale,
+		Now:        time.Now(),
+		Timezone:   st.Timezone,
+		Language:   lang,
+		Weather:    wx,
+		Agenda:     ag,
+		ShowAgenda: len(st.CalendarURLs) > 0,
+		Quote:      quote,
+		ShowQuote:  st.QuotesEnabled,
+		UpdatedAt:  time.Now(),
+		Stale:      wx.Stale || (len(st.CalendarURLs) > 0 && ag.Stale),
 	}
-	if d := a.Store.LatestDevice(); d != nil {
-		v.Battery = d.LastBattery
-		if d.LastWifi != "" {
-			v.Wifi = d.LastWifi
+	var skipID int64
+	if art, ok, err := a.Store.LastReadArticle(); err == nil && ok {
+		skipID = art.ID
+		v.LastRead = &model.SuspendStory{
+			Title:     art.Title,
+			Category:  i18n.CategoryName(lang, art.Category),
+			ImagePath: art.ImagePath,
 		}
+	}
+	if heads, err := a.Store.UnreadHeadlines(4, skipID); err == nil {
+		for _, art := range heads {
+			v.Headlines = append(v.Headlines, model.SuspendStory{
+				Title:     art.Title,
+				Category:  i18n.CategoryName(lang, art.Category),
+				ImagePath: art.ImagePath,
+			})
+		}
+	}
+	_ = a.Sports.Refresh()
+	teams, _ := a.Store.ListTeams()
+	games, _ := a.Store.ListGames()
+	v.Sports = sports.Featured(teams, games, st.Timezone, lang)
+	if d := a.Store.LatestDevice(); d != nil {
 		if d.LastSuccessAt != nil {
 			v.UpdatedAt = *d.LastSuccessAt
 		}

@@ -23,13 +23,14 @@ import (
 )
 
 var (
-	black  = color.Gray{Y: 0}
-	ink    = color.Gray{Y: 20}
-	muted  = color.Gray{Y: 70}
-	line   = color.Gray{Y: 40}
-	paper  = color.Gray{Y: 255}
-	wash   = color.Gray{Y: 242}
-	white  = color.Gray{Y: 255}
+	black = color.Gray{Y: 0}
+	ink   = color.Gray{Y: 20}
+	muted = color.Gray{Y: 70}
+	soft  = color.Gray{Y: 45}
+	line  = color.Gray{Y: 40}
+	paper = color.Gray{Y: 255}
+	wash  = color.Gray{Y: 242}
+	white = color.Gray{Y: 255}
 
 	fontOnce sync.Once
 	regular  *opentype.Font

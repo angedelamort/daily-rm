@@ -677,6 +677,47 @@ func (s *Store) SetArticleFlags(id int64, hide *bool, unread *bool) error {
 	return nil
 }
 
+// LastReadArticle returns the most recently opened or marked-read story.
+func (s *Store) LastReadArticle() (model.Article, bool, error) {
+	a, err := scanArticle(s.db.QueryRow(articleSelect + ` WHERE COALESCE(st.unread,1) = 0 ORDER BY st.updated_at DESC, a.id DESC LIMIT 1`))
+	if err == sql.ErrNoRows {
+		return model.Article{}, false, nil
+	}
+	if err != nil {
+		return model.Article{}, false, err
+	}
+	return a, true, nil
+}
+
+// UnreadHeadlines returns recent unread homepage stories, skipping one id.
+func (s *Store) UnreadHeadlines(limit int, skipID int64) ([]model.Article, error) {
+	if limit <= 0 {
+		limit = 4
+	}
+	q := articleSelect + ` WHERE a.homepage_hide = 0 AND f.enabled = 1 AND COALESCE(st.unread,1) = 1`
+	args := []any{}
+	if skipID > 0 {
+		q += ` AND a.id != ?`
+		args = append(args, skipID)
+	}
+	q += ` ORDER BY a.published_at DESC, a.id DESC LIMIT ?`
+	args = append(args, limit)
+	rows, err := s.db.Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []model.Article
+	for rows.Next() {
+		a, err := scanArticle(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
 // SetReadPage stores tablet reading position and marks the article read.
 func (s *Store) SetReadPage(id int64, page int, unread bool) error {
 	u := 0

@@ -64,13 +64,29 @@ func Save(c *Config) error {
 
 // Fetch downloads suspend.png and writes it atomically.
 func Fetch(c *Config) (hash string, unchanged bool, err error) {
-	req, err := http.NewRequest(http.MethodGet, strings.TrimRight(c.ServerURL, "/")+"/suspend.png", nil)
+	return fetch(c, false)
+}
+
+// FetchFresh ignores the cached ETag and asks the server for a new render.
+func FetchFresh(c *Config) (hash string, unchanged bool, err error) {
+	return fetch(c, true)
+}
+
+func fetch(c *Config, force bool) (hash string, unchanged bool, err error) {
+	url := strings.TrimRight(c.ServerURL, "/") + "/suspend.png"
+	if force {
+		url += "?force=1"
+		_ = os.Remove(ImagePath() + ".etag")
+	}
+	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		return "", false, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Token)
-	if prev, err := os.ReadFile(ImagePath() + ".etag"); err == nil {
-		req.Header.Set("If-None-Match", strings.TrimSpace(string(prev)))
+	if !force {
+		if prev, err := os.ReadFile(ImagePath() + ".etag"); err == nil {
+			req.Header.Set("If-None-Match", strings.TrimSpace(string(prev)))
+		}
 	}
 	client := &http.Client{Timeout: 40 * time.Second}
 	resp, err := client.Do(req)

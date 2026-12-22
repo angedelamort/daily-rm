@@ -51,6 +51,8 @@ In Settings, tap **Add Daily Reader book** if that shortcut is missing. That ins
 
 After pairing, open Daily Reader **Settings**. If the sleep hook is missing, tap **Install suspend screen**. That downloads `daily-suspend` when needed, installs the wake hook, points xochitl at the dashboard, and fetches the current image.
 
+To pull a new dashboard immediately, tap **Refresh suspend screen**. The tablet downloads the current image and shows it, without waiting for the next 06:00 / 12:00 / 17:00 sync.
+
 To undo it, tap **Remove suspend screen**. Stock splash backups stay in `backup/remarkable-splash/` and `/home/root/splash-backup/`.
 
 Manual install over SSH:
