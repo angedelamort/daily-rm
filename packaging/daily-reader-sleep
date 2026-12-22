@@ -1,0 +1,5 @@
+#!/bin/sh
+# Daily Reader: wake the tablet, refresh the suspend screen, then sleep again.
+case "$1" in
+  pre|post) exec /home/root/apps/daily-suspend sleep-hook "$1" ;;
+esac

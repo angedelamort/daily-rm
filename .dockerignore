@@ -1,0 +1,12 @@
+.git
+.github
+.env
+data
+dist
+.tmp_*
+*.exe
+news-reader
+news-reader.exe
+daily-rm-fb-out
+backup
+docs

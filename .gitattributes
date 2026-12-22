@@ -1,0 +1,12 @@
+* text=auto
+*.go text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.sh text eol=lf
+*.md text eol=lf
+Dockerfile text eol=lf
+Makefile text eol=lf
+docker-entrypoint.sh text eol=lf
+packaging/daily-reader-sleep text eol=lf
+*.png binary
+*.jpg binary

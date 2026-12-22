@@ -1,0 +1,188 @@
+package render
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"news-reader/model"
+)
+
+func TestTeamScreenOnlyLinksLocalArticles(t *testing.T) {
+	page := model.TeamPage{
+		Abbrev: "MTL", Name: "Canadiens de Montréal", Language: "fr", Now: time.Now(),
+		News: []model.TeamNews{
+			{Title: "Nouvelle officielle", URL: "https://www.nhl.com/fr/canadiens/news/example"},
+			{Title: "Article disponible", ArticleID: 12},
+		},
+	}
+	img, hits := DrawTeam(page, nil)
+	if img.Bounds().Dx() != model.EinkWidth || img.Bounds().Dy() != model.EinkHeight {
+		t.Fatalf("size %v", img.Bounds())
+	}
+	if len(hits) != 2 || hits[0].ID != "back" || hits[1].ID != "article:12" {
+		t.Fatalf("unexpected team controls: %+v", hits)
+	}
+}
+
+func TestDrawSuspendSize(t *testing.T) {
+	img := DrawSuspend(model.SuspendView{
+		Now:      time.Date(2025, 3, 25, 8, 24, 0, 0, time.UTC),
+		Timezone: "UTC",
+		Language: "en",
+		Weather: model.Weather{
+			Current:   model.CurrentWX{TempC: 4, FeelsC: 2, Icon: "partly", WindKmh: 15, WindDir: "NW", Humidity: 40},
+			Morning:   model.DayPart{TempC: 2, Icon: "partly", PrecipChance: 20},
+			Afternoon: model.DayPart{TempC: 6, Icon: "rain", PrecipChance: 60},
+			Evening:   model.DayPart{TempC: 3, Icon: "cloud", PrecipChance: 30},
+			Daily: []model.DailyWX{
+				{Date: "2025-03-26", Weekday: "Wed", HighC: 7, LowC: 1, Icon: "cloud", PrecipChance: 70},
+			},
+			Sunrise: "06:47", Sunset: "19:12",
+		},
+		Quote: "Small, consistent steps lead to big results.",
+	})
+	if img.Bounds().Dx() != model.EinkWidth || img.Bounds().Dy() != model.EinkHeight {
+		t.Fatalf("size %v", img.Bounds())
+	}
+}
+
+func TestHomeHitLayoutHidesStripsOffFrontPage(t *testing.T) {
+	front := model.HomePage{Category: "top", Page: 0, Sports: model.SportsChip{Visible: true}}
+	LayoutHome(&front)
+	hits := HomeHitLayout(front)
+	if !hasHit(hits, "weather") || !hasHit(hits, "sports") {
+		t.Fatalf("front page should expose weather/sports: %+v", hits)
+	}
+
+	later := model.HomePage{Category: "top", Page: 1, Sports: model.SportsChip{Visible: true}}
+	later.Cards = make([]model.Card, 9)
+	for i := range later.Cards {
+		later.Cards[i].ArticleID = int64(i + 1)
+	}
+	LayoutHome(&later)
+	hits = HomeHitLayout(later)
+	if hasHit(hits, "weather") || hasHit(hits, "sports") {
+		t.Fatalf("later page should hide weather/sports: %+v", hits)
+	}
+	if later.Cards[0].Hit.Y >= 372 {
+		t.Fatalf("later cards should move up, y=%d", later.Cards[0].Hit.Y)
+	}
+	if later.Cards[8].Hit.Y <= later.Cards[0].Hit.Y {
+		t.Fatalf("expected a 3x3 grid, first y=%d last y=%d", later.Cards[0].Hit.Y, later.Cards[8].Hit.Y)
+	}
+	if later.Cards[8].Hit.Y+later.Cards[8].Hit.H > 1536 {
+		t.Fatalf("3x3 grid overlaps pager, bottom=%d", later.Cards[8].Hit.Y+later.Cards[8].Hit.H)
+	}
+
+	cat := model.HomePage{Category: "technology", Page: 0, Sports: model.SportsChip{Visible: true}}
+	cat.Hero = &model.Card{ArticleID: 1}
+	LayoutHome(&cat)
+	hits = HomeHitLayout(cat)
+	if hasHit(hits, "weather") || hasHit(hits, "sports") {
+		t.Fatalf("category page should hide weather/sports: %+v", hits)
+	}
+	if cat.Hero.Hit.Y >= 372 {
+		t.Fatalf("category hero should move up, y=%d", cat.Hero.Hit.Y)
+	}
+}
+
+func TestEmbeddedWeatherIcon(t *testing.T) {
+	img := DrawSuspend(model.SuspendView{
+		Timezone: "UTC",
+		Language: "en",
+		Weather:  model.Weather{Current: model.CurrentWX{Icon: "sun", TempC: 1}},
+	})
+	if img.Bounds().Dx() != model.EinkWidth {
+		t.Fatalf("size %v", img.Bounds())
+	}
+	if weatherAsset("sun") == nil {
+		t.Fatal("missing sun illustration")
+	}
+	if uiAsset("rss") == nil {
+		t.Fatal("missing rss icon")
+	}
+}
+
+func TestArticleFirstPageFillsBelowLeadImage(t *testing.T) {
+	text := strings.Repeat("Le premier ministre se rendra en France pour une visite officielle. ", 80)
+	pages := ArticlePages(model.Article{
+		Title:       "Voyage en France",
+		ImagePath:   "cover.jpg",
+		Synopsis:    "Le premier ministre du Québec.",
+		ContentText: text,
+	}, "medium")
+	if len(pages) < 2 {
+		t.Fatalf("expected the long article to paginate, got %d page(s)", len(pages))
+	}
+	lines := strings.Split(pages[0], "\n")
+	if len(lines) < 16 {
+		t.Fatalf("first page stopped too early (%d lines); lead image was likely counted twice", len(lines))
+	}
+}
+
+func TestArticlePagesSkipBlankRuns(t *testing.T) {
+	pages := ArticlePages(model.Article{
+		Title:       "Titre",
+		ImagePath:   "cover.jpg",
+		ContentText: "Premier paragraphe avec assez de texte pour remplir.\n\n\n\n   \n\nDeuxième paragraphe lisible ensuite.",
+	}, "large")
+	if len(pages) == 0 {
+		t.Fatal("expected pages")
+	}
+	for i, p := range pages {
+		if strings.TrimSpace(p) == "" {
+			t.Fatalf("blank page %d: %q", i, pages)
+		}
+	}
+}
+
+func TestArticleBackHit(t *testing.T) {
+	h := ArticleBackHit()
+	if h.ID != "back" || h.W < 80 || h.H < 40 {
+		t.Fatalf("%+v", h)
+	}
+}
+
+func TestSettingsHitsFontAndInstall(t *testing.T) {
+	hits := SettingsHits(false)
+	if !hasHit(hits, "back") || !hasHit(hits, "font:small") || !hasHit(hits, "font:medium") || !hasHit(hits, "font:large") {
+		t.Fatalf("settings should expose back and font chips: %+v", hits)
+	}
+	if hasHit(hits, "install") {
+		t.Fatalf("install should stay hidden until an update is found: %+v", hits)
+	}
+	if !hasHit(SettingsHits(true), "install") {
+		t.Fatal("install should appear after an update is found")
+	}
+	if !hasHit(hits, "suspend-install") {
+		t.Fatal("first-run settings should offer suspend screen install")
+	}
+	img := DrawTabletSettings("fr", "", "medium", false)
+	if img.Bounds().Dx() != model.EinkWidth || img.Bounds().Dy() != model.EinkHeight {
+		t.Fatalf("size %v", img.Bounds())
+	}
+}
+
+func TestMoreHitsIncludePins(t *testing.T) {
+	items := []model.MoreItem{
+		{Category: model.Category{Slug: "world"}, Pinned: true, PinEnabled: true},
+		{Category: model.Category{Slug: "environment"}, Pinned: false, PinEnabled: false},
+	}
+	hits := MoreHits(items)
+	if !hasHit(hits, "cat:world") || !hasHit(hits, "unpin:world") {
+		t.Fatalf("pinned row should open and unpin: %+v", hits)
+	}
+	if !hasHit(hits, "cat:environment") || hasHit(hits, "pin:environment") {
+		t.Fatalf("disabled pin should stay untappable: %+v", hits)
+	}
+}
+
+func hasHit(hits []model.HitBox, id string) bool {
+	for _, h := range hits {
+		if h.ID == id {
+			return true
+		}
+	}
+	return false
+}

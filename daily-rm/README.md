@@ -1,0 +1,60 @@
+# daily-rm
+
+Native reMarkable 1 client for Daily Reader. The tablet displays server-rendered 1404×1872 screens.
+
+## Install (USB SSH)
+
+Password: Settings → Help → Copyrights and licenses. USB address `10.11.99.1`.
+
+```powershell
+ssh root@10.11.99.1 "mkdir -p /home/root/apps /home/root/.config/daily-reader /home/root/.cache/daily-rm /home/root/.local/share/daily-reader"
+scp dist/daily-rm-linux-armv7 root@10.11.99.1:/home/root/apps/daily-rm
+scp dist/daily-suspend-linux-armv7 root@10.11.99.1:/home/root/apps/daily-suspend
+ssh root@10.11.99.1 "chmod +x /home/root/apps/daily-rm /home/root/apps/daily-suspend"
+```
+
+Do **not** install on `/` — the rootfs is nearly full.
+
+In the web UI, open **Devices → Register tablet** and note the 6-digit code.
+
+On the tablet, create `/home/root/.config/daily-reader/config.json`:
+
+```json
+{
+  "server_url": "http://10.11.99.2:8099",
+  "font_size": "medium",
+  "full_refresh_every": 6
+}
+```
+
+Windows Firewall on this PC currently blocks inbound `:8099`, so keep `python scripts/usb_tunnel.py` running and use `http://127.0.0.1:8099` as the tablet server URL. Then pair:
+
+```sh
+/home/root/apps/daily-suspend pair 123456
+```
+
+Pairing writes the device token. Copy `server_url`, `device_id` and `token` into `config.json` as well, or pair from Daily Reader Settings.
+
+Launch over SSH (stops `xochitl`, restores it on exit):
+
+```sh
+/home/root/apps/daily-rm
+```
+
+Power button returns to the stock interface. Hold the Home button for 3 seconds to exit Daily Reader the same way. Physical left/right turn homepage or article pages. A short Home press goes back. Settings also has **Exit Daily Reader**. **Install & restart** appears only after **Check for update** finds a newer build. Saved screens expire after 30 minutes; **Refresh saved screens** drops them immediately.
+
+A Home-button launcher is intentionally not installed yet, so Daily Reader and Yomi do not fight over the same long-press.
+
+## Suspend image
+
+After pairing, open Daily Reader **Settings**. If the sleep hook is missing, tap **Install suspend screen**. That downloads `daily-suspend` when needed, installs the wake hook, points xochitl at the dashboard, and fetches the current image.
+
+To undo it, tap **Remove suspend screen**. Stock splash backups stay in `backup/remarkable-splash/` and `/home/root/splash-backup/`.
+
+Manual install over SSH:
+
+```sh
+/home/root/apps/daily-suspend install
+```
+
+The reMarkable firmware has no Python, so the hook is a tiny shell wrapper at `/lib/systemd/system-sleep/daily-reader`.

@@ -1,0 +1,13 @@
+.env
+data/
+dist/
+*.exe
+.tmp_*
+daily-rm-fb-out/
+news-reader
+news-reader.exe
+*.previous
+__pycache__/
+*.pyc
+healthz
+tmp_preview/

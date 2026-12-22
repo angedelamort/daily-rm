@@ -1,0 +1,23 @@
+# Daily Reader server.
+#   copy .env.example to .env, then docker compose up -d
+#   http://localhost:8099
+services:
+  news-reader:
+    image: angedelamort/news-reader:latest
+    container_name: news-reader
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8099:8099"
+    environment:
+      TZ: America/Toronto
+      PORT: "8099"
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASS: ${ADMIN_PASS:-admin}
+      PUID: "1000"
+      PGID: "1000"
+    volumes:
+      - news-data:/data
+
+volumes:
+  news-data:

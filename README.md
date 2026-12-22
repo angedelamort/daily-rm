@@ -1,0 +1,34 @@
+# Daily Reader
+
+Self-hosted news and weather for a reMarkable 1. The Go server (`news-reader`) polls feeds, fetches weather/calendar/scores, and renders 1404×1872 e-ink screens. The tablet apps are `daily-rm` (interactive reader) and `daily-suspend` (sleep dashboard agent).
+
+GitHub: [angedelamort/daily-rm](https://github.com/angedelamort/daily-rm)
+
+## Quick start
+
+```powershell
+go run .
+# http://localhost:8099
+# first login: admin / admin
+```
+
+Add your feeds on the **Feeds** page, then open **Preview** to see the suspend dashboard and Daily Reader homepage at tablet resolution.
+
+Login: `admin` / `admin` on an empty database. Windows Firewall may block the tablet from reaching `:8099`; `python scripts/usb_tunnel.py` forwards the reMarkable USB link to the local server.
+
+```powershell
+# Tablet binaries
+$env:GOOS="linux"; $env:GOARCH="arm"; $env:GOARM="7"; $env:CGO_ENABLED="0"
+go build -ldflags="-s -w" -o dist/daily-rm ./cmd/daily-rm
+go build -ldflags="-s -w" -o dist/daily-suspend ./cmd/daily-suspend
+```
+
+Install notes: [daily-rm/README.md](daily-rm/README.md). Implementation plan: [PLAN.md](PLAN.md).
+
+## Releases
+
+Tag `v*` to publish GHCR images, Synology tarballs, `daily-rm-linux-armv7` and `daily-suspend-linux-armv7`, same pattern as yomi-reader. The tablet **Check for update** flow downloads those GitHub assets, so later Daily Reader upgrades do not need USB.
+
+## Configuration
+
+See `.env.example`. Defaults: port `8099`, timezone `America/Toronto`, weather Montréal.

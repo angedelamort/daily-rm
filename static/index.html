@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daily Reader</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <div id="login" class="login" hidden>
+    <form id="login-form" class="card">
+      <div class="brand-row">
+        <img class="brand-icon" src="/assets/ui/book_open.png" alt="">
+        <h1>Daily Reader</h1>
+      </div>
+      <p id="login-tagline">Local news and weather for reMarkable.</p>
+      <label><span id="login-user-label">Username</span> <input name="username" value="admin" autocomplete="username"></label>
+      <label><span id="login-pass-label">Password</span> <input name="password" type="password" value="admin" autocomplete="current-password"></label>
+      <button type="submit" id="login-submit">Sign in</button>
+      <p id="login-error" class="error"></p>
+    </form>
+  </div>
+  <div id="shell" hidden>
+    <header>
+      <div class="brand-row">
+        <img class="brand-icon" src="/assets/ui/book_open.png" alt="">
+        <strong>Daily Reader</strong>
+      </div>
+      <nav>
+        <a href="#/preview"><img class="icon" src="/assets/ui/home.png" alt=""><span data-i18n="nav_preview">Preview</span></a>
+        <a href="#/feeds"><img class="icon" src="/assets/ui/rss.png" alt=""><span data-i18n="nav_feeds">Feeds</span></a>
+        <a href="#/articles"><img class="icon" src="/assets/ui/book_open.png" alt=""><span data-i18n="nav_articles">Articles</span></a>
+        <a href="#/settings"><img class="icon" src="/assets/ui/settings.png" alt=""><span data-i18n="nav_settings">Settings</span></a>
+        <a href="#/devices"><img class="icon" src="/assets/ui/server.png" alt=""><span data-i18n="nav_devices">Devices</span></a>
+        <a href="#/logs"><img class="icon" src="/assets/ui/clock.png" alt=""><span data-i18n="nav_logs">Logs</span></a>
+      </nav>
+      <button id="logout" type="button" class="icon-text">
+        <img class="icon" src="/assets/ui/logout.png" alt="">
+        <span data-i18n="sign_out">Sign out</span>
+      </button>
+    </header>
+    <main id="view"></main>
+  </div>
+</body>
+</html>
