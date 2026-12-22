@@ -9,14 +9,13 @@ import (
 )
 
 const (
-	HookPath     = "/lib/systemd/system-sleep/daily-reader"
-	altHookPath  = "/usr/lib/systemd/system-sleep/daily-reader"
-	legacyPyHook = "/home/root/apps/daily-suspend.py"
-	xochitlConf  = "/home/root/.config/remarkable/xochitl.conf"
-	sleepKey     = "SleepScreenPath="
-	suspendBin   = "/home/root/apps/daily-suspend"
-	stockSleep   = "/usr/share/remarkable/suspended.png"
-	backupSleep  = "/home/root/splash-backup/suspended.png"
+	HookPath    = "/lib/systemd/system-sleep/daily-reader"
+	altHookPath = "/usr/lib/systemd/system-sleep/daily-reader"
+	xochitlConf = "/home/root/.config/remarkable/xochitl.conf"
+	sleepKey    = "SleepScreenPath="
+	suspendBin  = "/home/root/apps/daily-suspend"
+	stockSleep  = "/usr/share/remarkable/suspended.png"
+	backupSleep = "/home/root/splash-backup/suspended.png"
 )
 
 const hookScript = `#!/bin/sh
@@ -28,7 +27,7 @@ esac
 
 // Installed reports whether the sleep/update hook is present.
 func Installed() bool {
-	for _, path := range []string{HookPath, altHookPath, legacyPyHook} {
+	for _, path := range []string{HookPath, altHookPath} {
 		if info, err := os.Stat(path); err == nil && !info.IsDir() {
 			return true
 		}
@@ -64,7 +63,6 @@ func Install() error {
 func Uninstall() error {
 	_ = os.Remove(HookPath)
 	_ = os.Remove(altHookPath)
-	_ = os.Remove(legacyPyHook)
 	_ = ClearAlarm()
 	if err := setSleepScreenPath(""); err != nil {
 		return err
