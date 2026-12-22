@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"news-reader/dailyrm/launcher"
 )
 
 const (
@@ -54,6 +56,9 @@ func Install() error {
 	}
 	if cfg, err := Load(); err == nil && cfg.Token != "" && cfg.ServerURL != "" {
 		_, _, _ = Fetch(cfg)
+	}
+	if _, err := os.Stat("/home/root/apps/daily-rm-launcher"); err == nil {
+		_ = launcher.Install()
 	}
 	restartXochitlIfRunning()
 	return nil

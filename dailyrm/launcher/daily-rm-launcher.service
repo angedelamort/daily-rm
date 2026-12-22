@@ -1,0 +1,12 @@
+[Unit]
+Description=Daily Reader library launcher
+After=home.mount xochitl.service
+
+[Service]
+Type=simple
+ExecStart=/home/root/apps/daily-rm-launcher
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target

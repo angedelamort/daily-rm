@@ -46,6 +46,7 @@ jobs:
           mkdir -p dist
           go build -ldflags="-s -w -X news-reader/dailyrm/update.Version=$VERSION" -o dist/daily-rm-linux-armv7 ./cmd/daily-rm
           go build -ldflags="-s -w -X news-reader/dailyrm/update.Version=$VERSION" -o dist/daily-suspend-linux-armv7 ./cmd/daily-suspend
+          go build -ldflags="-s -w" -o dist/daily-rm-launcher-linux-armv7 ./cmd/daily-rm-launcher
           cp packaging/daily-reader-sleep dist/daily-reader-sleep
 
       - name: Set up QEMU
@@ -94,6 +95,7 @@ jobs:
               "dist/news-reader-latest.tar.gz" \
               "dist/daily-rm-linux-armv7" \
               "dist/daily-suspend-linux-armv7" \
+              "dist/daily-rm-launcher-linux-armv7" \
               "dist/daily-reader-sleep" \
               --clobber
           else
@@ -104,5 +106,6 @@ jobs:
               "dist/news-reader-latest.tar.gz" \
               "dist/daily-rm-linux-armv7" \
               "dist/daily-suspend-linux-armv7" \
+              "dist/daily-rm-launcher-linux-armv7" \
               "dist/daily-reader-sleep"
           fi

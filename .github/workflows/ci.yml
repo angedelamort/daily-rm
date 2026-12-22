@@ -24,3 +24,4 @@ jobs:
         run: |
           go build -o /tmp/daily-rm ./cmd/daily-rm
           go build -o /tmp/daily-suspend ./cmd/daily-suspend
+          go build -o /tmp/daily-rm-launcher ./cmd/daily-rm-launcher

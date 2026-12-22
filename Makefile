@@ -18,6 +18,7 @@ tablet:
 	mkdir -p $(OUT_DIR)
 	GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -ldflags="-s -w -X news-reader/dailyrm/update.Version=$(VERSION)" -o $(OUT_DIR)/daily-rm-linux-armv7 ./cmd/daily-rm
 	GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -ldflags="-s -w -X news-reader/dailyrm/update.Version=$(VERSION)" -o $(OUT_DIR)/daily-suspend-linux-armv7 ./cmd/daily-suspend
+	GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -ldflags="-s -w" -o $(OUT_DIR)/daily-rm-launcher-linux-armv7 ./cmd/daily-rm-launcher
 	cp packaging/daily-reader-sleep $(OUT_DIR)/daily-reader-sleep
 
 tidy:

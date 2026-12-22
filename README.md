@@ -21,6 +21,7 @@ Login: `admin` / `admin` on an empty database. Windows Firewall may block the ta
 $env:GOOS="linux"; $env:GOARCH="arm"; $env:GOARM="7"; $env:CGO_ENABLED="0"
 go build -ldflags="-s -w" -o dist/daily-rm ./cmd/daily-rm
 go build -ldflags="-s -w" -o dist/daily-suspend ./cmd/daily-suspend
+go build -ldflags="-s -w" -o dist/daily-rm-launcher ./cmd/daily-rm-launcher
 ```
 
 Install notes: [daily-rm/README.md](daily-rm/README.md). Implementation plan: [PLAN.md](PLAN.md).

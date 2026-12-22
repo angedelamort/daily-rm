@@ -1,0 +1,18 @@
+[Unit]
+Description=Daily Reader
+After=home.mount xochitl.service
+Conflicts=xochitl.service yomi-rm.service sleep.target
+Before=sleep.target
+OnFailure=xochitl.service
+OnFailureJobMode=fail
+
+[Service]
+Type=simple
+Environment=HOME=/home/root
+WorkingDirectory=/home/root
+ExecStart=/home/root/apps/daily-rm -no-xochitl
+ExecStopPost=-/bin/systemctl reset-failed xochitl.service
+ExecStopPost=-/home/root/apps/daily-rm-launcher return-home
+ExecStopPost=/bin/systemctl start --no-block --job-mode=fail xochitl.service
+TimeoutStartSec=20s
+TimeoutStopSec=15s

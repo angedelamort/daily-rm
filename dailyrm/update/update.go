@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -26,13 +27,16 @@ const (
 var Version = "dev"
 
 type Release struct {
-	Tag           string
-	ReaderURL     string
-	SuspendURL    string
-	ReaderDigest  []byte
-	SuspendDigest []byte
-	ReaderSize    int64
-	SuspendSize   int64
+	Tag            string
+	ReaderURL      string
+	SuspendURL     string
+	LauncherURL    string
+	ReaderDigest   []byte
+	SuspendDigest  []byte
+	LauncherDigest []byte
+	ReaderSize     int64
+	SuspendSize    int64
+	LauncherSize   int64
 }
 
 func Check(ctx context.Context) (*Release, error) {
@@ -91,6 +95,8 @@ func Latest(ctx context.Context) (*Release, error) {
 			rel.ReaderURL, rel.ReaderDigest, rel.ReaderSize = url, digest, a.Size
 		case "daily-suspend-linux-armv7":
 			rel.SuspendURL, rel.SuspendDigest, rel.SuspendSize = url, digest, a.Size
+		case "daily-rm-launcher-linux-armv7":
+			rel.LauncherURL, rel.LauncherDigest, rel.LauncherSize = url, digest, a.Size
 		}
 	}
 	if rel.ReaderURL == "" {
@@ -115,6 +121,24 @@ func EnsureSuspend(ctx context.Context) error {
 		return errors.New("latest release has no daily-suspend binary")
 	}
 	return downloadReplace(ctx, "/home/root/apps/daily-suspend", rel.SuspendURL, rel.SuspendDigest, rel.SuspendSize)
+}
+
+// EnsureLauncher downloads daily-rm-launcher from the latest GitHub release when missing.
+func EnsureLauncher(ctx context.Context) error {
+	if _, err := os.Stat("/home/root/apps/daily-rm-launcher"); err == nil {
+		return nil
+	}
+	if !Supported() {
+		return errors.New("installation is available on the reMarkable tablet")
+	}
+	rel, err := Latest(ctx)
+	if err != nil {
+		return err
+	}
+	if rel.LauncherURL == "" {
+		return errors.New("latest release has no daily-rm-launcher binary")
+	}
+	return downloadReplace(ctx, "/home/root/apps/daily-rm-launcher", rel.LauncherURL, rel.LauncherDigest, rel.LauncherSize)
 }
 
 func parseVersion(tag string) []uint64 {
@@ -163,6 +187,10 @@ func Install(ctx context.Context, rel *Release) (string, error) {
 	}
 	if rel.SuspendURL != "" {
 		_ = downloadReplace(ctx, "/home/root/apps/daily-suspend", rel.SuspendURL, rel.SuspendDigest, rel.SuspendSize)
+	}
+	if rel.LauncherURL != "" {
+		_ = downloadReplace(ctx, "/home/root/apps/daily-rm-launcher", rel.LauncherURL, rel.LauncherDigest, rel.LauncherSize)
+		_ = exec.Command("systemctl", "try-restart", "daily-rm-launcher.service").Run()
 	}
 	if _, err := os.Stat("/lib/systemd/system-sleep/daily-reader"); err == nil {
 		_ = execInstallHook()

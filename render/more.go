@@ -137,7 +137,7 @@ func settingsActionRows(installReady bool) []string {
 	if installReady {
 		rows = append(rows, "install")
 	}
-	rows = append(rows, "suspend-install")
+	rows = append(rows, "suspend-install", "book-install")
 	return append(rows, "cache", "save", "exit")
 }
 
@@ -212,6 +212,7 @@ func DrawTabletSettings(lang, server, font string, installReady bool) *image.Gra
 		"install":         i18n.T(lang, "set_install"),
 		"suspend-install": i18n.T(lang, "set_suspend_install"),
 		"suspend-remove":  i18n.T(lang, "set_suspend_remove"),
+		"book-install":    i18n.T(lang, "set_book_install"),
 		"cache":           i18n.T(lang, "set_cache"),
 		"save":            i18n.T(lang, "set_save"),
 		"exit":            i18n.T(lang, "set_exit"),

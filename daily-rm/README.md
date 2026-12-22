@@ -43,7 +43,9 @@ Launch over SSH (stops `xochitl`, restores it on exit):
 
 Power button returns to the stock interface. Hold the Home button for 3 seconds to exit Daily Reader the same way. Physical left/right turn homepage or article pages. A short Home press goes back. Settings also has **Exit Daily Reader**. **Install & restart** appears only after **Check for update** finds a newer build. Saved screens expire after 30 minutes; **Refresh saved screens** drops them immediately.
 
-A Home-button launcher is intentionally not installed yet, so Daily Reader and Yomi do not fight over the same long-press.
+Open Daily Reader from My Files with the **Daily Reader** book, same idea as Yomi Reader. Long-press Home still belongs to Yomi. Exit returns to My Files so the book can be opened again.
+
+In Settings, tap **Add Daily Reader book** if that shortcut is missing. That installs the launcher and creates the book.
 
 ## Suspend image
 

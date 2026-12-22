@@ -158,6 +158,9 @@ func TestSettingsHitsFontAndInstall(t *testing.T) {
 	if !hasHit(hits, "suspend-install") {
 		t.Fatal("first-run settings should offer suspend screen install")
 	}
+	if !hasHit(hits, "book-install") {
+		t.Fatal("first-run settings should offer the Daily Reader library book")
+	}
 	img := DrawTabletSettings("fr", "", "medium", false)
 	if img.Bounds().Dx() != model.EinkWidth || img.Bounds().Dy() != model.EinkHeight {
 		t.Fatalf("size %v", img.Bounds())

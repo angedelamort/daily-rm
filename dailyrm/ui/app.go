@@ -24,6 +24,7 @@ import (
 	"news-reader/dailyrm/config"
 	"news-reader/dailyrm/fb"
 	"news-reader/dailyrm/input"
+	"news-reader/dailyrm/launcher"
 	"news-reader/dailyrm/update"
 	"news-reader/dailysuspend"
 	"news-reader/i18n"
@@ -97,6 +98,9 @@ func (a *App) settingRows() []string {
 	} else {
 		rows = append(rows, "suspend-install")
 	}
+	if !launcher.BookInstalled() {
+		rows = append(rows, "book-install")
+	}
 	return append(rows, "cache", "save", "exit")
 }
 
@@ -109,6 +113,9 @@ func (a *App) settingsActions() []string {
 		action = append(action, "suspend-remove")
 	} else {
 		action = append(action, "suspend-install")
+	}
+	if !launcher.BookInstalled() {
+		action = append(action, "book-install")
 	}
 	return append(action, "cache", "save", "exit")
 }
@@ -572,6 +579,7 @@ func (a *App) drawSettings() {
 		"install":         a.tr("set_install"),
 		"suspend-install": a.tr("set_suspend_install"),
 		"suspend-remove":  a.tr("set_suspend_remove"),
+		"book-install":    a.tr("set_book_install"),
 		"cache":           a.tr("set_cache"),
 		"save":            a.tr("set_save"),
 		"exit":            a.tr("set_exit"),
@@ -711,6 +719,19 @@ func (a *App) activateSetting(ctx context.Context, id string) error {
 			return nil
 		}
 		a.settingsMsg = a.tr("set_suspend_removed")
+		a.drawSettings()
+	case id == "book-install":
+		if err := update.EnsureLauncher(ctx); err != nil {
+			a.settingsMsg = err.Error()
+			a.drawSettings()
+			return nil
+		}
+		if err := launcher.Install(); err != nil {
+			a.settingsMsg = err.Error()
+			a.drawSettings()
+			return nil
+		}
+		a.settingsMsg = a.tr("set_book_installed")
 		a.drawSettings()
 	case id == "cache":
 		_ = a.cache.Clear()
