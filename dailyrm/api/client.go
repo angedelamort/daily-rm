@@ -2,11 +2,14 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"news-reader/dailyrm/battery"
@@ -15,6 +18,7 @@ import (
 
 // Client talks to news-reader /eink routes.
 type Client struct {
+	mu    sync.Mutex
 	base  string
 	token string
 	http  *http.Client
@@ -24,13 +28,36 @@ func New(server, token string) *Client {
 	return &Client{
 		base:  strings.TrimRight(server, "/"),
 		token: token,
-		http:  &http.Client{Timeout: 45 * time.Second},
+		http:  newHTTPClient(18 * time.Second),
+	}
+}
+
+func newHTTPClient(timeout time.Duration) *http.Client {
+	return &http.Client{
+		Timeout: timeout,
+		Transport: &http.Transport{
+			Proxy: http.ProxyFromEnvironment,
+			DialContext: (&net.Dialer{
+				Timeout:   4 * time.Second,
+				KeepAlive: 30 * time.Second,
+			}).DialContext,
+			ResponseHeaderTimeout: 12 * time.Second,
+			IdleConnTimeout:       30 * time.Second,
+		},
 	}
 }
 
 func (c *Client) Set(server, token string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.base = strings.TrimRight(server, "/")
 	c.token = token
+}
+
+func (c *Client) snapshot() (string, string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.base, c.token
 }
 
 func (c *Client) do(method, path string, body any) (*http.Response, error) {
@@ -42,17 +69,37 @@ func (c *Client) do(method, path string, body any) (*http.Response, error) {
 		}
 		rdr = bytes.NewReader(b)
 	}
-	req, err := http.NewRequest(method, c.base+path, rdr)
+	base, token := c.snapshot()
+	ctx, cancel := context.WithTimeout(context.Background(), 18*time.Second)
+	req, err := http.NewRequestWithContext(ctx, method, base+path, rdr)
 	if err != nil {
+		cancel()
 		return nil, err
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	return c.http.Do(req)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	resp.Body = &cancelBody{ReadCloser: resp.Body, cancel: cancel}
+	return resp, nil
+}
+
+type cancelBody struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (b *cancelBody) Close() error {
+	err := b.ReadCloser.Close()
+	b.cancel()
+	return err
 }
 
 func batteryQuery() string {
@@ -193,7 +240,8 @@ func Pair(server, code, name, version string) (deviceID, token string, err error
 	body, _ := json.Marshal(map[string]string{
 		"code": code, "name": name, "model": "reMarkable 1.0", "firmware": "3.30", "agent_version": version,
 	})
-	resp, err := http.Post(strings.TrimRight(server, "/")+"/api/device/pair", "application/json", bytes.NewReader(body))
+	client := newHTTPClient(8 * time.Second)
+	resp, err := client.Post(strings.TrimRight(server, "/")+"/api/device/pair", "application/json", bytes.NewReader(body))
 	if err != nil {
 		return "", "", err
 	}

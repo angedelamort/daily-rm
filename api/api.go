@@ -647,7 +647,7 @@ func (s *Server) previewSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) previewSettingsJSON(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, map[string]any{"hits": render.SettingsHits(false)})
+	writeJSON(w, 200, map[string]any{"hits": render.SettingsHits(true)})
 }
 
 func (s *Server) einkMoreScreen(w http.ResponseWriter, r *http.Request) {

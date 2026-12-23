@@ -375,7 +375,7 @@ func (a *App) SettingsPreviewPNG(font string) []byte {
 	if font == "" {
 		font = st.FontSize
 	}
-	return encodePNG(render.DrawTabletSettings(lang, "", font, false))
+	return encodePNG(render.DrawTabletSettings(lang, "", font, "v0.1.3", true))
 }
 
 func encodePNG(img image.Image) []byte {

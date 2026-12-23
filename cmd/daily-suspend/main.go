@@ -56,6 +56,7 @@ func main() {
 		if err := dailysuspend.Hook(phase); err != nil {
 			log.Printf("sleep-hook: %v", err)
 		}
+		return
 	default:
 		log.Fatalf("unknown command %s", os.Args[1])
 	}

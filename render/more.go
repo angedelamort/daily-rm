@@ -114,7 +114,8 @@ const (
 	settingsFontChipH = 84
 	settingsFontChipW = 220
 	settingsFontChipG = 24
-	settingsAfterFont = 590
+	settingsVersionY  = 590
+	settingsAfterFont = 680
 	settingsRowH      = 90
 )
 
@@ -133,11 +134,8 @@ func fontChipRect(i int) image.Rectangle {
 }
 
 func settingsActionRows(installReady bool) []string {
-	rows := []string{"check"}
-	if installReady {
-		rows = append(rows, "install")
-	}
-	rows = append(rows, "suspend-install", "book-install")
+	_ = installReady
+	rows := []string{"check", "install", "suspend-install", "book-install"}
 	return append(rows, "cache", "save", "exit")
 }
 
@@ -147,7 +145,7 @@ func settingsActionRect(index int) image.Rectangle {
 }
 
 // SettingsHits returns tappable regions on the tablet settings screen.
-// Install appears only after a newer build has been found.
+// Install stays visible so a found update can be applied immediately.
 func SettingsHits(installReady bool) []model.HitBox {
 	back := ArticleBackHit()
 	hits := []model.HitBox{
@@ -185,9 +183,12 @@ func drawFontChips(img *image.Gray, lang, selected string) {
 }
 
 // DrawTabletSettings renders the on-device settings list for the web preview.
-func DrawTabletSettings(lang, server, font string, installReady bool) *image.Gray {
+func DrawTabletSettings(lang, server, font, version string, installReady bool) *image.Gray {
 	lang = i18n.Norm(lang)
 	font = normFontSize(font)
+	if version == "" {
+		version = "v0.1.3"
+	}
 	img := newCanvas()
 	back := ArticleBackHit()
 	br := image.Rect(back.X, back.Y, back.X+back.W, back.Y+back.H)
@@ -206,6 +207,10 @@ func DrawTabletSettings(lang, server, font string, installReady bool) *image.Gra
 	hline(img, 48, 1356, 338, 1)
 
 	drawFontChips(img, lang, font)
+
+	drawText(img, 50, settingsVersionY, i18n.T(lang, "set_version"), 28, 'b', ink)
+	drawText(img, 620, settingsVersionY, version, 22, 'r', muted)
+	hline(img, 48, 1356, settingsVersionY+28, 1)
 
 	labels := map[string]string{
 		"check":           i18n.T(lang, "set_check"),

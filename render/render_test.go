@@ -80,6 +80,9 @@ func TestHomeHitLayoutHidesStripsOffFrontPage(t *testing.T) {
 	if later.Cards[8].Hit.Y+later.Cards[8].Hit.H > 1536 {
 		t.Fatalf("3x3 grid overlaps pager, bottom=%d", later.Cards[8].Hit.Y+later.Cards[8].Hit.H)
 	}
+	if !hasHit(hits, "prev") || !hasHit(hits, "next") {
+		t.Fatalf("pager should stay tappable without arrow buttons: %+v", hits)
+	}
 
 	cat := model.HomePage{Category: "technology", Page: 0, Sports: model.SportsChip{Visible: true}}
 	cat.Hero = &model.Card{ArticleID: 1}
@@ -183,11 +186,8 @@ func TestSettingsHitsFontAndInstall(t *testing.T) {
 	if !hasHit(hits, "back") || !hasHit(hits, "font:small") || !hasHit(hits, "font:medium") || !hasHit(hits, "font:large") {
 		t.Fatalf("settings should expose back and font chips: %+v", hits)
 	}
-	if hasHit(hits, "install") {
-		t.Fatalf("install should stay hidden until an update is found: %+v", hits)
-	}
-	if !hasHit(SettingsHits(true), "install") {
-		t.Fatal("install should appear after an update is found")
+	if !hasHit(hits, "check") || !hasHit(hits, "install") {
+		t.Fatalf("settings should expose check and install: %+v", hits)
 	}
 	if !hasHit(hits, "suspend-install") {
 		t.Fatal("first-run settings should offer suspend screen install")
@@ -195,7 +195,7 @@ func TestSettingsHitsFontAndInstall(t *testing.T) {
 	if !hasHit(hits, "book-install") {
 		t.Fatal("first-run settings should offer the Daily Reader library book")
 	}
-	img := DrawTabletSettings("fr", "", "medium", false)
+	img := DrawTabletSettings("fr", "", "medium", "v0.1.3", true)
 	if img.Bounds().Dx() != model.EinkWidth || img.Bounds().Dy() != model.EinkHeight {
 		t.Fatalf("size %v", img.Bounds())
 	}

@@ -22,9 +22,15 @@ const (
 
 const hookScript = `#!/bin/sh
 # Daily Reader: wake the tablet, refresh the suspend screen, then sleep again.
+# A missing binary or unreachable server must not fail suspend/resume.
 case "$1" in
-  pre|post) exec /home/root/apps/daily-suspend sleep-hook "$1" ;;
+  pre|post)
+    if [ -x /home/root/apps/daily-suspend ]; then
+      /home/root/apps/daily-suspend sleep-hook "$1" || true
+    fi
+    ;;
 esac
+exit 0
 `
 
 // Installed reports whether the sleep/update hook is present.

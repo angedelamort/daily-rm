@@ -304,12 +304,6 @@ func drawCard(img *image.Gray, c model.Card, src image.Image, r image.Rectangle,
 }
 
 func drawPager(img *image.Gray, page, pages int) {
-	prev := image.Rect(36, 1536, 256, 1624)
-	next := image.Rect(1148, 1536, 1368, 1624)
-	outline(img, prev, 2)
-	outline(img, next, 2)
-	DrawUIIcon(img, "chevron_left", image.Rect(prev.Min.X+78, prev.Min.Y+16, prev.Min.X+142, prev.Min.Y+72))
-	DrawUIIcon(img, "chevron_right", image.Rect(next.Min.X+78, next.Min.Y+16, next.Min.X+142, next.Min.Y+72))
 	drawPagerDots(img, page, pages, homePagerY)
 }
 

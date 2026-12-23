@@ -3,6 +3,7 @@ package ui
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -43,6 +44,8 @@ const (
 	viewSettings
 	viewKeyboard
 	viewSuspendPreview
+	viewConnecting
+	viewOffline
 )
 
 const idleTimeout = 10 * time.Minute
@@ -61,6 +64,7 @@ type App struct {
 	category string
 	page     int
 	home     model.HomePage
+	homePNG  []byte
 	turns    int
 
 	teamID   int64
@@ -79,8 +83,24 @@ type App struct {
 	settingsHits []model.HitBox
 	editField    int
 	editBuf      string
+	editReturn   viewKind
 	updateMsg    string
 	available    *update.Release
+
+	loading     bool
+	loadGen     int
+	loads       chan homeLoad
+	offlineMsg  string
+	offlineHits []model.HitBox
+}
+
+type homeLoad struct {
+	gen  int
+	home model.HomePage
+	page int
+	lang string
+	png  []byte
+	err  error
 }
 
 func New(cfg *config.Config, path string, client *api.Client, store *cache.Store, device fb.Device, in input.Device) *App {
@@ -91,10 +111,7 @@ func New(cfg *config.Config, path string, client *api.Client, store *cache.Store
 func (a *App) tr(key string) string { return i18n.T(a.lang, key) }
 
 func (a *App) settingRows() []string {
-	rows := []string{"server", "pair", "font", "check"}
-	if a.available != nil {
-		rows = append(rows, "install")
-	}
+	rows := []string{"server", "pair", "font", "check", "install"}
 	if dailysuspend.Installed() {
 		rows = append(rows, "suspend-refresh", "suspend-remove")
 	} else {
@@ -107,10 +124,7 @@ func (a *App) settingRows() []string {
 }
 
 func (a *App) settingsActions() []string {
-	action := []string{"check"}
-	if a.available != nil {
-		action = append(action, "install")
-	}
+	action := []string{"check", "install"}
 	if dailysuspend.Installed() {
 		action = append(action, "suspend-refresh", "suspend-remove")
 	} else {
@@ -145,18 +159,21 @@ func fontChipRect(i int) image.Rectangle {
 }
 
 func (a *App) Run(ctx context.Context) error {
-	if a.cfg.ServerURL == "" || a.cfg.Token == "" {
-		a.openSettings(a.tr("set_need_setup"))
-	} else if err := a.showHome(); err != nil {
-		a.openSettings(err.Error())
-	}
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	a.loads = make(chan homeLoad, 1)
 	events := watchInput(runCtx, a.in.Events(runCtx), idleTimeout, cancel)
+	if a.cfg.ServerURL == "" || a.cfg.Token == "" {
+		a.openSettings(a.tr("set_need_setup"))
+	} else {
+		a.reloadHome(runCtx)
+	}
 	for {
 		select {
 		case <-runCtx.Done():
 			return runCtx.Err()
+		case res := <-a.loads:
+			a.finishHomeLoad(res)
 		case e, ok := <-events:
 			if !ok {
 				return nil
@@ -165,9 +182,107 @@ func (a *App) Run(ctx context.Context) error {
 				return nil
 			}
 			if err := a.handle(runCtx, e); err != nil {
-				return err
+				var restart *update.RestartRequired
+				if errors.As(err, &restart) || err == context.Canceled {
+					return err
+				}
+				log.Printf("ui: %v", err)
+				a.showOffline(err)
 			}
 		}
+	}
+}
+
+func (a *App) reloadHome(ctx context.Context) {
+	a.loadHome(ctx, true)
+}
+
+func (a *App) loadHome(ctx context.Context, showConnecting bool) {
+	if a.cfg.ServerURL == "" || a.cfg.Token == "" {
+		a.openSettings(a.tr("set_need_setup"))
+		return
+	}
+	a.loadGen++
+	gen := a.loadGen
+	a.loading = true
+	if showConnecting {
+		a.view = viewConnecting
+		a.drawConnecting()
+	}
+	category, page, lang := a.category, a.page, a.lang
+	go func() {
+		res := a.fetchHome(category, page, lang)
+		res.gen = gen
+		select {
+		case a.loads <- res:
+		case <-ctx.Done():
+		}
+	}()
+}
+
+func (a *App) leaveSettings(ctx context.Context) {
+	if a.cfg.Token == "" {
+		return
+	}
+	if len(a.homePNG) > 0 {
+		a.view = viewHome
+		if err := a.drawPNG(a.homePNG, true); err != nil {
+			a.showOffline(err)
+		}
+		return
+	}
+	a.loadHome(ctx, false)
+}
+
+func (a *App) finishHomeLoad(res homeLoad) {
+	if res.gen != a.loadGen {
+		return
+	}
+	a.loading = false
+	if res.err != nil {
+		a.handleConnectError(res.err)
+		return
+	}
+	a.applyHome(res)
+	if err := a.drawPNG(res.png, true); err != nil {
+		a.showOffline(err)
+	}
+}
+
+func (a *App) fetchHome(category string, page int, lang string) homeLoad {
+	var res homeLoad
+	hp, err := a.client.Home(category, page)
+	if err != nil {
+		res.err = err
+		return res
+	}
+	res.home = hp
+	res.page = hp.Page
+	if hp.Language != "" {
+		lang = i18n.Norm(hp.Language)
+	}
+	res.lang = lang
+	key := fmt.Sprintf("home-%s-%d-%s-%d-%s", category, res.page, lang, battery.Percent(), homeButtonKey(hp))
+	pngBytes := a.cache.Get(key)
+	if pngBytes == nil || hp.ShowStrips {
+		pngBytes, err = a.client.HomeScreen(category, page)
+		if err != nil {
+			res.err = err
+			return res
+		}
+		a.cache.Put(key, pngBytes)
+	}
+	res.png = pngBytes
+	return res
+}
+
+func (a *App) applyHome(res homeLoad) {
+	a.view = viewHome
+	a.home = res.home
+	a.page = res.page
+	a.homePNG = res.png
+	if res.lang != "" {
+		a.lang = res.lang
 	}
 }
 
@@ -217,6 +332,10 @@ func watchInput(ctx context.Context, source <-chan input.Event, idle time.Durati
 
 func (a *App) handle(ctx context.Context, e input.Event) error {
 	switch a.view {
+	case viewConnecting:
+		return a.handleConnecting(e)
+	case viewOffline:
+		return a.handleOffline(ctx, e)
 	case viewSettings, viewKeyboard:
 		return a.handleSettings(ctx, e)
 	case viewSuspendPreview:
@@ -373,26 +492,16 @@ func (a *App) handleTeam(e input.Event) error {
 }
 
 func (a *App) showHome() error {
-	a.view = viewHome
-	hp, err := a.client.Home(a.category, a.page)
-	if err != nil {
-		return a.fail(err)
+	res := a.fetchHome(a.category, a.page, a.lang)
+	if res.err != nil {
+		a.handleConnectError(res.err)
+		return nil
 	}
-	a.home = hp
-	a.page = hp.Page
-	if hp.Language != "" {
-		a.lang = i18n.Norm(hp.Language)
+	a.applyHome(res)
+	if err := a.drawPNG(res.png, true); err != nil {
+		a.handleConnectError(err)
 	}
-	key := fmt.Sprintf("home-%s-%d-%s-%d-%s", a.category, a.page, a.lang, battery.Percent(), homeButtonKey(hp))
-	pngBytes := a.cache.Get(key)
-	if pngBytes == nil || hp.ShowStrips {
-		pngBytes, err = a.client.HomeScreen(a.category, a.page)
-		if err != nil {
-			return a.fail(err)
-		}
-		a.cache.Put(key, pngBytes)
-	}
-	return a.drawPNG(pngBytes, true)
+	return nil
 }
 
 func (a *App) showWeather() error {
@@ -499,14 +608,55 @@ func (a *App) drawArticle() error {
 }
 
 func (a *App) fail(err error) error {
-	log.Printf("ui: %v", err)
-	img := image.NewGray(image.Rect(0, 0, a.w, a.h))
-	draw.Draw(img, img.Bounds(), image.NewUniform(color.Gray{Y: 255}), image.Point{}, draw.Src)
-	drawUIText(img, 40, 80, a.tr("app_name"), 28, true)
-	drawUIText(img, 40, 140, err.Error(), 22, false)
-	drawUIText(img, 40, 200, a.tr("set_home_settings"), 22, false)
-	a.view = viewHome
-	return a.fb.DrawImage(img, fb.WaveformGC16, true)
+	a.handleConnectError(err)
+	return nil
+}
+
+func (a *App) handleConnectError(err error) {
+	if unauthorized(err) {
+		a.forgetPairing()
+		a.openSettings(a.tr("set_need_pair"))
+		return
+	}
+	a.showOffline(err)
+}
+
+func unauthorized(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := strings.ToLower(err.Error())
+	return strings.Contains(s, "http 401") || strings.Contains(s, "http 403")
+}
+
+func sameServerURL(a, b string) bool {
+	return strings.TrimRight(strings.TrimSpace(a), "/") == strings.TrimRight(strings.TrimSpace(b), "/")
+}
+
+func (a *App) forgetPairing() {
+	a.cfg.DeviceID = ""
+	a.cfg.Token = ""
+	if a.client != nil {
+		a.client.Set(a.cfg.ServerURL, "")
+	}
+	if a.cfgPath != "" {
+		_ = config.Save(a.cfgPath, a.cfg)
+	}
+	a.syncSuspendAuth()
+}
+
+func (a *App) syncSuspendAuth() {
+	if _, err := os.Stat("/home/root/.config/daily-reader"); err != nil {
+		return
+	}
+	cfg, err := dailysuspend.Load()
+	if err != nil {
+		cfg = &dailysuspend.Config{Timezone: "America/Toronto", Slots: "06:00,12:00,17:00"}
+	}
+	cfg.ServerURL = a.cfg.ServerURL
+	cfg.DeviceID = a.cfg.DeviceID
+	cfg.Token = a.cfg.Token
+	_ = dailysuspend.Save(cfg)
 }
 
 func (a *App) drawPNG(b []byte, full bool) error {
@@ -581,6 +731,10 @@ func (a *App) drawSettings() {
 	}
 	drawUIText(img, 50, 524, a.tr("set_font_sample"), articleFontPx(selected), false)
 
+	drawUIText(img, 50, 590, a.tr("set_version"), 28, true)
+	drawUIText(img, 620, 590, clip(update.Version, 36), 22, false)
+	fill(img, image.Rect(48, 618, 1356, 619), color.Gray{Y: 40})
+
 	labels := map[string]string{
 		"check":           a.tr("set_check"),
 		"install":         a.tr("set_install"),
@@ -593,12 +747,14 @@ func (a *App) drawSettings() {
 		"exit":            a.tr("set_exit"),
 	}
 	values := map[string]string{
-		"check":   update.Version,
-		"install": a.updateMsg,
+		"check": a.updateMsg,
+	}
+	if a.available != nil {
+		values["install"] = a.available.Tag
 	}
 	action := a.settingsActions()
 	for i, id := range action {
-		y := 590 + i*90
+		y := 680 + i*90
 		if a.settingsSel == i+3 {
 			fill(img, image.Rect(30, y-40, a.w-30, y+30), color.Gray{Y: 230})
 		}
@@ -621,7 +777,8 @@ func (a *App) handleSettings(ctx context.Context, e input.Event) error {
 	switch e.Kind {
 	case input.KeyHome:
 		if a.cfg.Token != "" {
-			return a.showHome()
+			a.leaveSettings(ctx)
+			return nil
 		}
 	case input.KeyLeft:
 		if a.settingsSel > 0 {
@@ -642,7 +799,7 @@ func (a *App) handleSettings(ctx context.Context, e input.Event) error {
 	case input.Tap:
 		if e.X >= 36 && e.Y >= 16 && e.X < 256 && e.Y < 80 {
 			if a.cfg.Token != "" {
-				return a.showHome()
+				a.leaveSettings(ctx)
 			}
 			return nil
 		}
@@ -660,7 +817,8 @@ func (a *App) activateSetting(ctx context.Context, id string) error {
 	switch {
 	case id == "back":
 		if a.cfg.Token != "" {
-			return a.showHome()
+			a.leaveSettings(ctx)
+			return nil
 		}
 	case id == "server":
 		a.beginEdit(0, a.cfg.ServerURL)
@@ -686,17 +844,24 @@ func (a *App) activateSetting(ctx context.Context, id string) error {
 		if err != nil {
 			a.updateMsg = err.Error()
 			a.available = nil
+			a.settingsMsg = err.Error()
 		} else if rel == nil {
 			a.available = nil
-			a.updateMsg = a.tr("set_up_to_date") + " (" + update.Version + ")"
+			a.updateMsg = a.tr("set_up_to_date")
+			a.settingsMsg = a.tr("set_up_to_date") + " (" + update.Version + ")"
 		} else {
 			a.available = rel
 			a.updateMsg = a.tr("set_available") + " " + rel.Tag
+			a.settingsMsg = a.updateMsg
 		}
 		a.drawSettings()
 	case id == "install":
 		if a.available == nil {
-			a.updateMsg = a.tr("set_check_first")
+			if a.updateMsg == a.tr("set_up_to_date") {
+				a.settingsMsg = a.tr("set_up_to_date") + " (" + update.Version + ")"
+			} else {
+				a.settingsMsg = a.tr("set_check_first")
+			}
 			a.drawSettings()
 			return nil
 		}
@@ -746,14 +911,13 @@ func (a *App) activateSetting(ctx context.Context, id string) error {
 	case id == "cache":
 		_ = a.cache.Clear()
 		_, _ = cache.New(config.CacheDir())
+		a.homePNG = nil
 		a.settingsMsg = a.tr("set_cache_cleared")
 		a.drawSettings()
 	case id == "save":
 		_ = config.Save(a.cfgPath, a.cfg)
 		a.client.Set(a.cfg.ServerURL, a.cfg.Token)
-		if err := a.showHome(); err != nil {
-			a.openSettings(err.Error())
-		}
+		a.reloadHome(ctx)
 	case id == "exit":
 		return context.Canceled
 	}
@@ -799,10 +963,23 @@ func (a *App) refreshSuspendScreen() error {
 }
 
 func (a *App) beginEdit(field int, value string) {
+	if a.view != viewKeyboard {
+		a.editReturn = a.view
+	}
 	a.editField = field
 	a.editBuf = value
 	a.view = viewKeyboard
 	a.drawKeyboard()
+}
+
+func (a *App) leaveKeyboard() {
+	if a.editReturn == viewOffline {
+		a.view = viewOffline
+		a.drawOffline()
+		return
+	}
+	a.view = viewSettings
+	a.drawSettings()
 }
 
 var keys = []string{
@@ -841,8 +1018,7 @@ func (a *App) drawKeyboard() {
 func (a *App) handleKeyboard(e input.Event) error {
 	switch e.Kind {
 	case input.KeyHome:
-		a.view = viewSettings
-		a.drawSettings()
+		a.leaveKeyboard()
 	case input.Tap:
 		if e.Y >= 800 && e.Y <= 900 {
 			switch {
@@ -854,8 +1030,7 @@ func (a *App) handleKeyboard(e input.Event) error {
 			case e.X < 860:
 				return a.commitEdit()
 			default:
-				a.view = viewSettings
-				a.drawSettings()
+				a.leaveKeyboard()
 			}
 			return nil
 		}
@@ -873,9 +1048,17 @@ func (a *App) handleKeyboard(e input.Event) error {
 
 func (a *App) commitEdit() error {
 	if a.editField == 0 {
-		a.cfg.ServerURL = strings.TrimSpace(a.editBuf)
-		_ = config.Save(a.cfgPath, a.cfg)
-		a.client.Set(a.cfg.ServerURL, a.cfg.Token)
+		next := strings.TrimSpace(a.editBuf)
+		changed := !sameServerURL(a.cfg.ServerURL, next)
+		a.cfg.ServerURL = next
+		if changed {
+			a.forgetPairing()
+			a.settingsMsg = a.tr("set_need_pair")
+			a.editReturn = viewSettings
+		} else {
+			_ = config.Save(a.cfgPath, a.cfg)
+			a.client.Set(a.cfg.ServerURL, a.cfg.Token)
+		}
 	} else {
 		id, tok, err := api.Pair(a.cfg.ServerURL, strings.TrimSpace(a.editBuf), "reMarkable 1", update.Version)
 		if err != nil {
@@ -885,11 +1068,11 @@ func (a *App) commitEdit() error {
 			a.cfg.Token = tok
 			_ = config.Save(a.cfgPath, a.cfg)
 			a.client.Set(a.cfg.ServerURL, a.cfg.Token)
+			a.syncSuspendAuth()
 			a.settingsMsg = a.tr("set_paired")
 		}
 	}
-	a.view = viewSettings
-	a.drawSettings()
+	a.leaveKeyboard()
 	return nil
 }
 

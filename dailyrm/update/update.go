@@ -199,7 +199,7 @@ func Install(ctx context.Context, rel *Release) (string, error) {
 }
 
 func execInstallHook() error {
-	return os.WriteFile("/lib/systemd/system-sleep/daily-reader", []byte("#!/bin/sh\ncase \"$1\" in\n  pre|post) exec /home/root/apps/daily-suspend sleep-hook \"$1\" ;;\nesac\n"), 0o755)
+	return os.WriteFile("/lib/systemd/system-sleep/daily-reader", []byte("#!/bin/sh\ncase \"$1\" in\n  pre|post)\n    if [ -x /home/root/apps/daily-suspend ]; then\n      /home/root/apps/daily-suspend sleep-hook \"$1\" || true\n    fi\n    ;;\nesac\nexit 0\n"), 0o755)
 }
 
 func downloadReplace(ctx context.Context, dest, url string, digest []byte, size int64) error {

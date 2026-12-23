@@ -3,6 +3,7 @@ package dailysuspend
 import (
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"os/exec"
@@ -21,11 +22,18 @@ const (
 )
 
 // Hook runs the systemd sleep pre/post actions.
+// Failures are logged and skipped so a down server cannot abort sleep or wake.
 func Hook(phase string) error {
 	if phase == "pre" {
-		return beforeSleep()
+		if err := beforeSleep(); err != nil {
+			log.Printf("sleep-hook pre: %v", err)
+		}
+		return nil
 	}
-	return afterWake()
+	if err := afterWake(); err != nil {
+		log.Printf("sleep-hook post: %v", err)
+	}
+	return nil
 }
 
 func beforeSleep() error {
@@ -55,7 +63,10 @@ func afterWake() error {
 		release = func() {}
 	}
 	defer release()
-	return refresh(cfg, currentSlotLabel(cfg, now), 40*time.Second)
+	if err := refresh(cfg, currentSlotLabel(cfg, now), 40*time.Second); err != nil {
+		log.Printf("suspend refresh skipped: %v", err)
+	}
+	return nil
 }
 
 func refresh(cfg *Config, slot string, wait time.Duration) error {
