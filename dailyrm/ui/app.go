@@ -87,11 +87,12 @@ type App struct {
 	updateMsg    string
 	available    *update.Release
 
-	loading     bool
-	loadGen     int
-	loads       chan homeLoad
-	offlineMsg  string
-	offlineHits []model.HitBox
+	loading        bool
+	loadGen        int
+	loads          chan homeLoad
+	offlineMsg     string
+	offlineHits    []model.HitBox
+	connectingText string
 }
 
 type homeLoad struct {
@@ -178,7 +179,13 @@ func (a *App) Run(ctx context.Context) error {
 			if !ok {
 				return nil
 			}
-			if e.Kind == input.KeyPower || e.Kind == input.KeyExit {
+			if e.Kind == input.KeyPower {
+				return nil
+			}
+			if e.Kind == input.KeyExit {
+				// Stay in Daily Reader until Yomi's Home-release handler has run,
+				// otherwise that launcher sees xochitl come back and opens Yomi.
+				time.Sleep(1200 * time.Millisecond)
 				return nil
 			}
 			if err := a.handle(runCtx, e); err != nil {
@@ -207,6 +214,9 @@ func (a *App) loadHome(ctx context.Context, showConnecting bool) {
 	a.loading = true
 	if showConnecting {
 		a.view = viewConnecting
+		if a.connectingText == "" {
+			a.connectingText = a.tr("conn_connecting")
+		}
 		a.drawConnecting()
 	}
 	category, page, lang := a.category, a.page, a.lang
@@ -244,6 +254,7 @@ func (a *App) finishHomeLoad(res homeLoad) {
 		return
 	}
 	a.applyHome(res)
+	a.connectingText = ""
 	if err := a.drawPNG(res.png, true); err != nil {
 		a.showOffline(err)
 	}
@@ -262,7 +273,7 @@ func (a *App) fetchHome(category string, page int, lang string) homeLoad {
 		lang = i18n.Norm(hp.Language)
 	}
 	res.lang = lang
-	key := fmt.Sprintf("home-%s-%d-%s-%d-%s", category, res.page, lang, battery.Percent(), homeButtonKey(hp))
+	key := fmt.Sprintf("home-v3-%s-%d-%s-%d-%s", category, res.page, lang, battery.Percent(), homeButtonKey(hp))
 	pngBytes := a.cache.Get(key)
 	if pngBytes == nil || hp.ShowStrips {
 		pngBytes, err = a.client.HomeScreen(category, page)
@@ -399,16 +410,14 @@ func (a *App) tapHome(x, y int) error {
 			}
 			a.category, a.page = "sports", 0
 			return a.showHome()
-		case h.ID == "prev":
-			if a.page > 0 {
-				a.page--
+		case h.ID == "first":
+			if a.page != 0 {
+				a.page = 0
+				return a.showHome()
 			}
-			return a.showHome()
-		case h.ID == "next":
-			if a.page+1 < a.home.Pages {
-				a.page++
-			}
-			return a.showHome()
+			return nil
+		case h.ID == "reload":
+			return a.refreshNews()
 		case strings.HasPrefix(h.ID, "article:"):
 			id, _ := strconv.ParseInt(strings.TrimPrefix(h.ID, "article:"), 10, 64)
 			return a.showArticle(id)
@@ -489,6 +498,25 @@ func (a *App) handleTeam(e input.Event) error {
 		}
 	}
 	return nil
+}
+
+func (a *App) refreshNews() error {
+	a.connectingText = a.tr("home_refreshing")
+	a.view = viewConnecting
+	a.drawConnecting()
+	if err := a.client.RefreshNews(); err != nil {
+		a.connectingText = ""
+		a.handleConnectError(err)
+		return nil
+	}
+	_ = a.cache.Clear()
+	if store, err := cache.New(config.CacheDir()); err == nil {
+		a.cache = store
+	}
+	a.homePNG = nil
+	a.page = 0
+	a.connectingText = ""
+	return a.showHome()
 }
 
 func (a *App) showHome() error {
@@ -593,7 +621,7 @@ func (a *App) showArticle(id int64) error {
 }
 
 func (a *App) drawArticle() error {
-	key := fmt.Sprintf("art-v2-%d-%d-%s-%s", a.articleID, a.artPage, a.cfg.FontSize, a.lang)
+	key := fmt.Sprintf("art-v3-%d-%d-%s-%s", a.articleID, a.artPage, a.cfg.FontSize, a.lang)
 	b := a.cache.Get(key)
 	if b == nil {
 		var err error

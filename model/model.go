@@ -342,6 +342,7 @@ type Card struct {
 	ReadMinutes int    `json:"readMinutes"`
 	Unread      bool   `json:"unread"`
 	ImageURL    string `json:"imageUrl,omitempty"`
+	HasImage    bool   `json:"hasImage,omitempty"`
 	Hit         HitBox `json:"hit"`
 }
 

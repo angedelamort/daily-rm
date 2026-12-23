@@ -131,60 +131,27 @@ func (d *linuxDevice) Events(ctx context.Context) <-chan Event {
 const homeHold = 3 * time.Second
 
 var (
-	homeMu     sync.Mutex
-	homeDown   bool
-	homeExited bool
-	homeAt     time.Time
-	homeTimer  *time.Timer
+	homeMu   sync.Mutex
+	homeDown bool
+	homeAt   time.Time
 )
 
-func (d *linuxDevice) emitExit(ctx context.Context) {
-	select {
-	case d.out <- Event{Kind: KeyExit}:
-	case <-ctx.Done():
-	case <-d.ctx.Done():
-	}
-}
-
-func (d *linuxDevice) handleHome(ctx context.Context, value int32) {
+func (d *linuxDevice) handleHome(value int32) {
 	homeMu.Lock()
 	defer homeMu.Unlock()
 	switch value {
 	case 1: // press
 		homeDown = true
-		homeExited = false
 		homeAt = time.Now()
-		if homeTimer != nil {
-			homeTimer.Stop()
-		}
-		homeTimer = time.AfterFunc(homeHold, func() {
-			homeMu.Lock()
-			ready := homeDown && !homeExited
-			if ready {
-				homeExited = true
-			}
-			homeMu.Unlock()
-			if ready {
-				d.emitExit(ctx)
-			}
-		})
-	case 0: // release: short press still navigates
+	case 0: // release: long hold exits only after the finger/button is up
 		held := homeDown && time.Since(homeAt) >= homeHold
 		homeDown = false
-		if homeTimer != nil {
-			homeTimer.Stop()
-			homeTimer = nil
-		}
-		if homeExited {
-			return
-		}
+		kind := KeyHome
 		if held {
-			homeExited = true
-			go d.emitExit(ctx)
-			return
+			kind = KeyExit
 		}
 		select {
-		case d.out <- Event{Kind: KeyHome}:
+		case d.out <- Event{Kind: kind}:
 		default:
 		}
 	}
@@ -252,7 +219,7 @@ func (d *linuxDevice) readLoop(ctx context.Context, f *os.File, screenW, screenH
 				continue
 			}
 			if ev.Code == keyHome {
-				d.handleHome(ctx, ev.Value)
+				d.handleHome(ev.Value)
 				continue
 			}
 			if ev.Value != 1 { // press only

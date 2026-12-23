@@ -77,10 +77,14 @@ func LayoutHome(page *model.HomePage) {
 	page.ShowStrips = HomeShowsStrips(*page)
 	top := homeContentTop(*page)
 	if homeIsHeroPage(*page) {
-		if page.Hero != nil {
-			page.Hero.Hit = model.HitBox{ID: fmt.Sprintf("article:%d", page.Hero.ArticleID), X: 48, Y: top, W: 1308, H: 460}
+		heroH := 460
+		if page.Hero != nil && !page.Hero.HasImage {
+			heroH = 280
 		}
-		cardY := top + 500
+		if page.Hero != nil {
+			page.Hero.Hit = model.HitBox{ID: fmt.Sprintf("article:%d", page.Hero.ArticleID), X: 48, Y: top, W: 1308, H: heroH}
+		}
+		cardY := top + heroH + 40
 		cardH := 1520 - cardY
 		for i := range page.Cards {
 			x := 48 + i*444
@@ -116,8 +120,8 @@ func HomeHitLayout(page model.HomePage) []model.HitBox {
 	for _, c := range page.Cards {
 		hits = append(hits, c.Hit)
 	}
-	hits = append(hits, model.HitBox{ID: "prev", X: 36, Y: 1536, W: 220, H: 88})
-	hits = append(hits, model.HitBox{ID: "next", X: 1148, Y: 1536, W: 220, H: 88})
+	hits = append(hits, homeActionHit("first", 0))
+	hits = append(hits, homeActionHit("reload", 1))
 	buttons := homeButtons(page)
 	for i := range buttons {
 		slot := homeButtonSlot(buttons, i)
@@ -168,28 +172,25 @@ func DrawHome(page model.HomePage, images map[int64]image.Image) *image.Gray {
 		hit := hero.Hit
 		if hit.W == 0 {
 			top := homeContentTop(page)
-			hit = model.HitBox{X: 48, Y: top, W: 1308, H: 460}
+			h := 460
+			if images[hero.ArticleID] == nil && !hero.HasImage {
+				h = 280
+			}
+			hit = model.HitBox{X: 48, Y: top, W: 1308, H: h}
 		}
-		hr := image.Rect(hit.X, hit.Y, hit.X+652, hit.Y+hit.H-12)
-		drawCover(img, images[hero.ArticleID], hr)
-		tx := 730
-		y := hit.Y + 40
-		drawText(img, tx, y, strings.ToUpper(hero.Category), 24, 'b', soft)
-		y += 52
-		n := drawWrapped(img, tx, y, 620, 3, 40, 48, 'b', ink, hero.Title)
-		if n < 1 {
-			n = 1
+		src := images[hero.ArticleID]
+		if src != nil {
+			hero.HasImage = true
 		}
-		y += n*48 + 18
-		drawWrapped(img, tx, y, 620, 3, 26, 34, 'r', ink, hero.Synopsis)
-		drawText(img, tx, hit.Y+400, fmt.Sprintf(i18n.T(lang, "min_read"), hero.ReadMinutes), 24, 'r', soft)
-		if hero.Unread {
-			fill(img, image.Rect(712, hit.Y+20, 724, hit.Y+32), ink)
-		}
+		drawHero(img, *hero, src, hit, lang)
 		hline(img, 36, 1368, hit.Y+hit.H+16, 2)
 		for _, c := range page.Cards {
 			r := image.Rect(c.Hit.X, c.Hit.Y, c.Hit.X+c.Hit.W, c.Hit.Y+c.Hit.H)
-			drawCard(img, c, images[c.ArticleID], r, lang, false)
+			src := images[c.ArticleID]
+			if src != nil {
+				c.HasImage = true
+			}
+			drawCard(img, c, src, r, lang, false)
 		}
 	} else {
 		for _, c := range page.Cards {
@@ -197,11 +198,17 @@ func DrawHome(page model.HomePage, images map[int64]image.Image) *image.Gray {
 			if r.Dx() == 0 {
 				continue
 			}
-			drawCard(img, c, images[c.ArticleID], r, lang, compact)
+			src := images[c.ArticleID]
+			if src != nil {
+				c.HasImage = true
+			}
+			drawCard(img, c, src, r, lang, compact)
 		}
 	}
 
 	drawPager(img, page.Page, page.Pages)
+	drawHomeAction(img, homeActionRect(0), "arrow_up", i18n.T(lang, "home_first"))
+	drawHomeAction(img, homeActionRect(1), "refresh", i18n.T(lang, "home_reload"))
 
 	buttons := homeButtons(page)
 	for i, b := range buttons {
@@ -262,6 +269,42 @@ func drawHomeStrips(img *image.Gray, page model.HomePage, lang string) {
 	hline(img, 36, 1368, 348, 2)
 }
 
+func drawHero(img *image.Gray, hero model.Card, src image.Image, hit model.HitBox, lang string) {
+	tx, width, synLines := 730, 620, 3
+	y := hit.Y + 40
+	if src != nil {
+		drawCover(img, src, image.Rect(hit.X, hit.Y, hit.X+652, hit.Y+hit.H-12))
+	} else {
+		tx, width, synLines = hit.X, hit.W, 6
+	}
+	drawText(img, tx, y, strings.ToUpper(hero.Category), 24, 'b', soft)
+	y += 52
+	n := drawWrapped(img, tx, y, width, 3, 40, 48, 'b', ink, hero.Title)
+	if n < 1 {
+		n = 1
+	}
+	y += n*48 + 18
+	n = drawWrapped(img, tx, y, width, synLines, 26, 34, 'r', ink, hero.Synopsis)
+	readY := hit.Y + 400
+	if src == nil {
+		if n < 1 {
+			n = 1
+		}
+		readY = y + n*34 + 28
+		if readY > hit.Y+hit.H-16 {
+			readY = hit.Y + hit.H - 16
+		}
+	}
+	drawText(img, tx, readY, fmt.Sprintf(i18n.T(lang, "min_read"), hero.ReadMinutes), 24, 'r', soft)
+	if hero.Unread {
+		markX := tx - 18
+		if src != nil {
+			markX = 712
+		}
+		fill(img, image.Rect(markX, hit.Y+20, markX+12, hit.Y+32), ink)
+	}
+}
+
 func drawCard(img *image.Gray, c model.Card, src image.Image, r image.Rectangle, lang string, compact bool) {
 	photoPct := 40
 	titleLines, titleSize, titleLead := 3, 32, 38
@@ -272,16 +315,24 @@ func drawCard(img *image.Gray, c model.Card, src image.Image, r image.Rectangle,
 		titleLines, titleSize, titleLead = 2, 28, 34
 		synLines, synSize, synLead = 2, 22, 28
 	}
-	photoH := r.Dy() * photoPct / 100
-	if !compact {
-		textNeed := 30 + 34 + titleLines*titleLead + 10 + synLines*synLead + 14 + readSize + 16
-		if room := r.Dy() - textNeed; room > photoH {
-			photoH = room
+	y := r.Min.Y + 28
+	if src != nil {
+		photoH := r.Dy() * photoPct / 100
+		if !compact {
+			textNeed := 30 + 34 + titleLines*titleLead + 10 + synLines*synLead + 14 + readSize + 16
+			if room := r.Dy() - textNeed; room > photoH {
+				photoH = room
+			}
+		}
+		pr := image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+photoH)
+		drawCover(img, src, pr)
+		y = pr.Max.Y + 30
+	} else {
+		synLines = 5
+		if compact {
+			synLines = 4
 		}
 	}
-	pr := image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+photoH)
-	drawCover(img, src, pr)
-	y := pr.Max.Y + 30
 	drawText(img, r.Min.X, y, strings.ToUpper(c.Category), catSize, 'b', soft)
 	y += 34
 	n := drawWrapped(img, r.Min.X, y, r.Dx(), titleLines, titleSize, titleLead, 'b', ink, c.Title)
@@ -301,6 +352,25 @@ func drawCard(img *image.Gray, c model.Card, src image.Image, r image.Rectangle,
 	if c.Unread {
 		fill(img, image.Rect(r.Max.X-16, r.Min.Y+8, r.Max.X-4, r.Min.Y+20), ink)
 	}
+}
+
+func homeActionRect(side int) image.Rectangle {
+	x := 36
+	if side > 0 {
+		x = 1042
+	}
+	return image.Rect(x, 1536, x+326, 1624)
+}
+
+func homeActionHit(id string, side int) model.HitBox {
+	r := homeActionRect(side)
+	return model.HitBox{ID: id, X: r.Min.X, Y: r.Min.Y, W: r.Dx(), H: r.Dy()}
+}
+
+func drawHomeAction(img *image.Gray, r image.Rectangle, icon, label string) {
+	outline(img, r, 2)
+	DrawUIIcon(img, icon, image.Rect(r.Min.X+18, r.Min.Y+16, r.Min.X+74, r.Min.Y+72))
+	drawHomeButtonLabel(img, image.Rect(r.Min.X+84, r.Min.Y, r.Max.X-12, r.Max.Y), label)
 }
 
 func drawPager(img *image.Gray, page, pages int) {

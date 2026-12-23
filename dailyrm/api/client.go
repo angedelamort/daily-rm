@@ -227,6 +227,30 @@ func (c *Client) ArticleScreen(id int64, page int, font string) ([]byte, error) 
 	return c.PNG(fmt.Sprintf("/eink/articles/%d/pages/%d?font=%s", id, page, font))
 }
 
+// RefreshNews asks the server to poll feeds and rebuild the homepage.
+func (c *Client) RefreshNews() error {
+	base, token := c.snapshot()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/eink/refresh", nil)
+	if err != nil {
+		return err
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	client := &http.Client{Timeout: 90 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("refresh HTTP %d", resp.StatusCode)
+	}
+	return nil
+}
+
 func (c *Client) MarkRead(id int64, page int) error {
 	resp, err := c.do(http.MethodPut, fmt.Sprintf("/eink/articles/%d/read", id), map[string]any{"page": page, "unread": false})
 	if err != nil {

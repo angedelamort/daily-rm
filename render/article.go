@@ -110,18 +110,39 @@ func layoutArticle(a model.Article, lead image.Image, fontName string) articleLa
 	return lay
 }
 
-func articlePageLines(fontName string, page int, lay articleLayout) int {
-	size := FontPx(fontName)
-	leading := size + 12
+func articleBodyLeading(fontName string) int {
+	return FontPx(fontName) + 12
+}
+
+func articleParaGap(fontName string) int {
+	return articleBodyLeading(fontName) / 2
+}
+
+func articlePageLines(fontName string, page int, lay articleLayout, lines []string) int {
+	leading := articleBodyLeading(fontName)
+	gap := articleParaGap(fontName)
 	top := articleLaterBodyTop(fontName)
 	if page <= 0 {
 		top = lay.bodyTop
 	}
-	maxLines := (articleBottom - top) / leading
-	if maxLines < 6 {
-		maxLines = 6
+	y := top
+	n := 0
+	for n < len(lines) {
+		if lines[n] == "" {
+			y += gap
+			n++
+			continue
+		}
+		if y > articleBottom {
+			break
+		}
+		n++
+		y += leading
 	}
-	return maxLines
+	if n < 1 && len(lines) > 0 {
+		n = 1
+	}
+	return n
 }
 
 func articleSource(a model.Article) string {
@@ -140,17 +161,14 @@ func articleLines(a model.Article, fontName string) []string {
 	width := model.EinkWidth - 120
 	text := articleSource(a)
 	var lines []string
-	blank := false
 	for _, p := range strings.Split(text, "\n") {
 		p = strings.Join(strings.Fields(p), " ")
 		if p == "" {
-			if len(lines) > 0 && !blank {
-				lines = append(lines, "")
-				blank = true
-			}
 			continue
 		}
-		blank = false
+		if len(lines) > 0 {
+			lines = append(lines, "")
+		}
 		lines = append(lines, wrap(p, size, 'r', width, 400)...)
 	}
 	for len(lines) > 0 && lines[len(lines)-1] == "" {
@@ -176,9 +194,12 @@ func articlePages(a model.Article, lead image.Image, fontName string) []string {
 		if len(lines) == 0 {
 			break
 		}
-		n := articlePageLines(fontName, page, lay)
+		n := articlePageLines(fontName, page, lay, lines)
 		if n > len(lines) {
 			n = len(lines)
+		}
+		if n < 1 {
+			n = 1
 		}
 		pages = append(pages, strings.Join(lines[:n], "\n"))
 		lines = lines[n:]
@@ -199,7 +220,7 @@ func DrawArticle(a model.Article, page, pages int, fontName, body string, lead i
 	outline(img, br, 2)
 	DrawUIIcon(img, "arrow_left", image.Rect(back.X+10, back.Y+12, back.X+50, back.Y+52))
 	drawText(img, back.X+56, back.Y+42, i18n.T(lang, "back"), 22, 'b', ink)
-	drawCentered(img, image.Rect(280, 16, 1124, 80), strings.ToUpper(a.Category), 22, 'b', muted)
+	drawArticleKicker(img, a.Category, a.FeedTitle)
 	hline(img, 36, 1368, 92, 2)
 
 	lay := layoutArticle(a, lead, fontName)
@@ -229,14 +250,57 @@ func DrawArticle(a model.Article, page, pages int, fontName, body string, lead i
 	return img
 }
 
+func drawArticleKicker(img *image.Gray, category, source string) {
+	cat := strings.ToUpper(strings.TrimSpace(category))
+	source = strings.TrimSpace(source)
+	if cat == "" && source == "" {
+		return
+	}
+	const (
+		catSize = 22
+		left    = 270
+		right   = 1134
+	)
+	srcSize := 20
+	dash := "  -  "
+	maxW := right - left
+	if source == "" {
+		drawCentered(img, image.Rect(left, 16, right, 80), cat, catSize, 'b', muted)
+		return
+	}
+	for srcSize > 16 && textWidth(face(catSize, 'b'), cat)+textWidth(face(catSize, 'r'), dash)+textWidth(face(srcSize, 'i'), source) > maxW {
+		srcSize--
+	}
+	for len([]rune(source)) > 4 && textWidth(face(catSize, 'b'), cat)+textWidth(face(catSize, 'r'), dash)+textWidth(face(srcSize, 'i'), source) > maxW {
+		rs := []rune(source)
+		source = strings.TrimSpace(string(rs[:len(rs)-2])) + "…"
+	}
+	catW := textWidth(face(catSize, 'b'), cat)
+	dashW := textWidth(face(catSize, 'r'), dash)
+	srcW := textWidth(face(srcSize, 'i'), source)
+	x := left + (maxW-(catW+dashW+srcW))/2
+	if x < left {
+		x = left
+	}
+	drawText(img, x, 52, cat, catSize, 'b', muted)
+	drawText(img, x+catW, 52, dash, catSize, 'r', muted)
+	drawText(img, x+catW+dashW, 52, source, srcSize, 'i', soft)
+}
+
 func drawBody(img *image.Gray, body, fontName string, top int) {
 	size := FontPx(fontName)
-	leading := size + 12
-	for i, line := range strings.Split(body, "\n") {
-		y := top + i*leading
+	leading := articleBodyLeading(fontName)
+	gap := articleParaGap(fontName)
+	y := top
+	for _, line := range strings.Split(body, "\n") {
+		if line == "" {
+			y += gap
+			continue
+		}
 		if y > articleBottom {
 			break
 		}
 		drawText(img, 60, y, line, size, 'r', ink)
+		y += leading
 	}
 }

@@ -166,6 +166,7 @@ func cardFrom(art model.Article, hit model.HitBox, lang string) model.Card {
 		ReadMinutes: art.ReadMinutes,
 		Unread:      art.Unread,
 		ImageURL:    fmt.Sprintf("/api/articles/%d/image", art.ID),
+		HasImage:    decodeFile(art.ImagePath) != nil,
 		Hit:         hit,
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"news-reader/app"
@@ -36,6 +37,8 @@ type Server struct {
 	Extract *extract.Service
 	Static  string
 	Version string
+
+	refreshMu sync.Mutex
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -115,6 +118,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /eink/more", s.Auth.RequireDevice(s.previewMoreJSON))
 	mux.HandleFunc("GET /eink/more/screen", s.Auth.RequireDevice(s.einkMoreScreen))
 	mux.HandleFunc("PUT /eink/home-pins", s.Auth.RequireDevice(s.patchHomePin))
+	mux.HandleFunc("POST /eink/refresh", s.Auth.RequireDevice(s.einkRefresh))
 	mux.HandleFunc("GET /eink/teams/{id}", s.Auth.RequireDevice(s.teamScreen))
 	mux.HandleFunc("GET /eink/articles/{id}/pages", s.Auth.RequireDevice(s.einkArticlePages))
 	mux.HandleFunc("GET /eink/articles/{id}/pages/{n}", s.Auth.RequireDevice(s.einkArticlePage))
@@ -327,15 +331,33 @@ func (s *Server) deleteFeed(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) pollFeeds(w http.ResponseWriter, r *http.Request) {
-	n, err := s.Feeds.PollAll(r.Context())
-	s.Extract.RunPending(r.Context(), 80)
-	_ = s.App.Sports.Refresh()
-	s.App.Invalidate()
+	n, err := s.refreshNews(r.Context())
 	msg := ""
 	if err != nil {
 		msg = err.Error()
 	}
 	writeJSON(w, 200, map[string]any{"added": n, "error": msg})
+}
+
+func (s *Server) einkRefresh(w http.ResponseWriter, r *http.Request) {
+	s.noteDevice(r)
+	n, err := s.refreshNews(r.Context())
+	msg := ""
+	if err != nil {
+		msg = err.Error()
+	}
+	writeJSON(w, 200, map[string]any{"added": n, "error": msg})
+}
+
+func (s *Server) refreshNews(ctx context.Context) (int, error) {
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
+	n, err := s.Feeds.PollAll(ctx)
+	s.Extract.RunPending(ctx, 80)
+	_ = s.App.Sports.Refresh()
+	s.App.Weather.Invalidate()
+	s.App.Invalidate()
+	return n, err
 }
 
 func (s *Server) listArticles(w http.ResponseWriter, r *http.Request) {

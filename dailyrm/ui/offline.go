@@ -49,7 +49,11 @@ func (a *App) friendlyConnError(err error) string {
 func (a *App) drawConnecting() {
 	img := a.blankScreen()
 	drawUIText(img, 48, 120, a.tr("app_name"), 28, true)
-	drawUIText(img, 48, 220, a.tr("conn_connecting"), 42, true)
+	msg := a.connectingText
+	if msg == "" {
+		msg = a.tr("conn_connecting")
+	}
+	drawUIText(img, 48, 220, msg, 42, true)
 	if a.cfg.ServerURL != "" {
 		drawUIText(img, 48, 290, clip(a.cfg.ServerURL, 52), 24, false)
 	}

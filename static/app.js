@@ -505,8 +505,12 @@ async function previewClick(e) {
       preview.page = 0;
       return renderPreview();
     }
-    if (h.id === "prev") { preview.page = Math.max(0, preview.page - 1); return renderPreview(); }
-    if (h.id === "next") { preview.page += 1; return renderPreview(); }
+    if (h.id === "first") { preview.page = 0; return renderPreview(); }
+    if (h.id === "reload") {
+      try { await api("/api/feeds/poll", { method: "POST", body: "{}" }); } catch {}
+      preview.page = 0;
+      return renderPreview();
+    }
     if (h.id.startsWith("article:")) {
       preview.articleReturn = { tab: preview.tab, category: preview.category, page: preview.page };
       preview.articleId = h.id.slice(8);

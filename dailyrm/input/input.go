@@ -13,7 +13,7 @@ const (
 	Tap      // Touch / stylus tap with X,Y in screen coordinates
 	Confirm  // Explicit open/select (host stub "o"/Enter; optional future chord)
 	KeyPower // Power button released; return control to the stock interface
-	KeyExit  // Home held ~3 seconds; leave Daily Reader and restore xochitl
+	KeyExit  // Home held ~3 seconds then released; leave Daily Reader and restore xochitl
 )
 
 // Event is a normalized tablet input.

@@ -80,8 +80,11 @@ func TestHomeHitLayoutHidesStripsOffFrontPage(t *testing.T) {
 	if later.Cards[8].Hit.Y+later.Cards[8].Hit.H > 1536 {
 		t.Fatalf("3x3 grid overlaps pager, bottom=%d", later.Cards[8].Hit.Y+later.Cards[8].Hit.H)
 	}
-	if !hasHit(hits, "prev") || !hasHit(hits, "next") {
-		t.Fatalf("pager should stay tappable without arrow buttons: %+v", hits)
+	if hasHit(hits, "prev") || hasHit(hits, "next") {
+		t.Fatalf("homepage should not keep left/right arrows: %+v", hits)
+	}
+	if !hasHit(hits, "first") || !hasHit(hits, "reload") {
+		t.Fatalf("homepage should expose first-page and refresh: %+v", hits)
 	}
 
 	cat := model.HomePage{Category: "technology", Page: 0, Sports: model.SportsChip{Visible: true}}
@@ -110,9 +113,9 @@ func TestDrawHomeSize(t *testing.T) {
 		Updated:  "15:02",
 		Category: "top",
 		Pages:    3,
-		Hero:     &model.Card{ArticleID: 1, Category: "Monde", Title: "Universités américaines et athlètes étrangers", Synopsis: "Match opposant deux universités.", ReadMinutes: 5},
+		Hero:     &model.Card{ArticleID: 1, Category: "Monde", Title: "Universités américaines et athlètes étrangers", Synopsis: "Match opposant deux universités.", ReadMinutes: 5, HasImage: true},
 		Cards: []model.Card{
-			{ArticleID: 2, Category: "Monde", Title: "Annulation de seul ensemble", Synopsis: "À quelques jours de Noël.", ReadMinutes: 4},
+			{ArticleID: 2, Category: "Monde", Title: "Annulation de seul ensemble", Synopsis: "À quelques jours de Noël.", ReadMinutes: 4, HasImage: true},
 		},
 		Weather: model.Weather{Current: model.CurrentWX{TempC: -2, FeelsC: -6, Icon: "cloud"}, Label: "Montréal"},
 		Sports:  model.SportsChip{Visible: true, HomeAbbr: "MTL", AwayAbbr: "CBJ", When: "Ce soir 19:00"},
@@ -155,6 +158,38 @@ func TestArticleFirstPageFillsBelowLeadImage(t *testing.T) {
 	lines := strings.Split(pages[0], "\n")
 	if len(lines) < 16 {
 		t.Fatalf("first page stopped too early (%d lines); lead image was likely counted twice", len(lines))
+	}
+}
+
+func TestArticlePagesKeepParagraphBreaks(t *testing.T) {
+	pages := ArticlePages(model.Article{
+		Title:       "Titre",
+		ContentText: "Premier paragraphe assez long pour occuper une ligne.\nDeuxième paragraphe ensuite.",
+	}, "medium")
+	if len(pages) == 0 {
+		t.Fatal("expected pages")
+	}
+	if !strings.Contains(pages[0], "\n\n") {
+		t.Fatalf("paragraphs should keep a break: %q", pages[0])
+	}
+}
+
+func TestHomeWithoutPhotoUsesText(t *testing.T) {
+	page := model.HomePage{
+		Language: "fr",
+		Date:     "mar. 22 déc. 2026",
+		Category: "top",
+		Pages:    1,
+		Hero:     &model.Card{ArticleID: 1, Category: "Monde", Title: "Sans photo", Synopsis: "Le paragraphe remplace le trou gris quand l'article n'a pas d'image.", ReadMinutes: 3},
+		Cards: []model.Card{
+			{ArticleID: 2, Category: "Monde", Title: "Carte sans photo", Synopsis: "Un paragraphe lisible à la place de l'image manquante.", ReadMinutes: 2},
+		},
+	}
+	LayoutHome(&page)
+	img := DrawHome(page, nil)
+	hero := page.Hero.Hit
+	if img.GrayAt(hero.X+20, hero.Y+20).Y != 255 {
+		t.Fatalf("hero without photo should stay on paper, got %d", img.GrayAt(hero.X+20, hero.Y+20).Y)
 	}
 }
 

@@ -27,6 +27,13 @@ func New() *Client {
 	return &Client{http: &http.Client{Timeout: 20 * time.Second}}
 }
 
+// Invalidate drops the cached forecast so the next Get fetches immediately.
+func (c *Client) Invalidate() {
+	c.mu.Lock()
+	c.at = time.Time{}
+	c.mu.Unlock()
+}
+
 type omResp struct {
 	Current struct {
 		Temp     float64 `json:"temperature_2m"`

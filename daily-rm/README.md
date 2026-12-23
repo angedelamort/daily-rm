@@ -43,9 +43,9 @@ Launch over SSH (stops `xochitl`, restores it on exit):
 
 If the server is down or the address is wrong, Daily Reader opens a recovery screen instead of hanging. Change the server URL there, then tap **Save & connect**, or tap **Exit Daily Reader**.
 
-Power button returns to the stock interface. Hold the Home button for 3 seconds to exit Daily Reader the same way. Physical left/right turn homepage or article pages. A short Home press goes back. Settings also has **Exit Daily Reader**. **Install & restart** appears only after **Check for update** finds a newer build. Saved screens expire after 30 minutes; **Refresh saved screens** drops them immediately.
+Power button returns to the stock interface. Hold the Home button for 3 seconds and release to exit Daily Reader the same way; Yomi stays closed because Daily Reader keeps the stock interface stopped until that hold is finished. Physical left/right turn homepage or article pages. A short Home press goes back. Settings also has **Exit Daily Reader**. On the homepage, **Début** returns to the first page and **Actualiser** asks the server for fresh news. **Install & restart** appears only after **Check for update** finds a newer build. Saved screens expire after 30 minutes; **Refresh saved screens** drops them immediately.
 
-Open Daily Reader from My Files with the **Daily Reader** book, same idea as Yomi Reader. Long-press Home still belongs to Yomi. Exit returns to My Files so the book can be opened again.
+Open Daily Reader from My Files with the **Daily Reader** book, same idea as Yomi Reader. Long-press Home still launches Yomi from the stock interface. Exit returns to My Files so the book can be opened again.
 
 In Settings, tap **Add Daily Reader book** if that shortcut is missing. That installs the launcher and creates the book.
 
