@@ -15,6 +15,7 @@ type Category struct {
 	Slug    string `json:"slug"`
 	Sort    int    `json:"sort"`
 	Builtin bool   `json:"builtin"`
+	Icon    string `json:"icon"`
 }
 
 const (
@@ -27,6 +28,7 @@ const (
 type HomeButton struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
+	Icon  string `json:"icon,omitempty"`
 }
 
 // MoreItem is one row on the Plus page.

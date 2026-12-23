@@ -3,7 +3,7 @@
 - [Aperçu de l'ensemble](apercu.png)
 - [Bannière de montagnes et forêt](banner-mountains.png) — 2178 × 424 px, PNG transparent.
 - [64 pictogrammes météo](weather/) — 320 × 320 px chacun, encre noire et transparence alpha.
-- [48 pictogrammes d'interface](ui/) — onglets et commandes, [aperçu](apercu-ui.png), [catalogue](ui/README.md).
+- [72 pictogrammes d'interface](ui/) — onglets, catégories et commandes, [aperçu d'origine](apercu-ui.png), [catalogue](ui/README.md).
 
 Les pictogrammes sont centrés sur une surface carrée avec des marges transparentes. Ils sont conçus pour être redimensionnés et superposés sur les PNG du tableau de bord e-ink. Les noms en anglais correspondent aux identifiants utilisés par le projet.
 

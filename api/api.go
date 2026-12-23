@@ -67,7 +67,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/me", s.Auth.RequireUser(s.me))
 
 	mux.HandleFunc("GET /api/categories", s.Auth.RequireUser(s.categories))
+	mux.HandleFunc("GET /api/category-icons", s.Auth.RequireUser(s.categoryIcons))
 	mux.HandleFunc("POST /api/categories", s.Auth.RequireUser(s.addCategory))
+	mux.HandleFunc("PATCH /api/categories/{id}", s.Auth.RequireUser(s.patchCategory))
 	mux.HandleFunc("DELETE /api/categories/{id}", s.Auth.RequireUser(s.deleteCategory))
 	mux.HandleFunc("PATCH /api/home-pins", s.Auth.RequireUser(s.patchHomePin))
 	mux.HandleFunc("GET /api/feeds", s.Auth.RequireUser(s.listFeeds))
@@ -189,18 +191,39 @@ func (s *Server) categories(w http.ResponseWriter, r *http.Request) {
 func (s *Server) addCategory(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name string `json:"name"`
+		Icon string `json:"icon"`
 	}
 	if err := readJSON(r, &body); err != nil {
 		writeErr(w, 400, "invalid json")
 		return
 	}
-	cat, err := s.App.Store.AddCategory(body.Name)
+	cat, err := s.App.Store.AddCategoryWithIcon(body.Name, body.Icon)
 	if err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
 	s.App.Invalidate()
 	writeJSON(w, 200, cat)
+}
+
+func (s *Server) categoryIcons(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, model.CategoryIcons)
+}
+
+func (s *Server) patchCategory(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Icon string `json:"icon"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, 400, "invalid json")
+		return
+	}
+	if err := s.App.Store.SetCategoryIcon(pathID(r), body.Icon); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	s.App.Invalidate()
+	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
 func (s *Server) deleteCategory(w http.ResponseWriter, r *http.Request) {

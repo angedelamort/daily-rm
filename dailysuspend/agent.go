@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -124,6 +125,7 @@ func Report(c *Config, payload map[string]any) error {
 	b, _ := json.Marshal(payload)
 	req, err := http.NewRequest(http.MethodPost, strings.TrimRight(c.ServerURL, "/")+"/api/device/report", bytes.NewReader(b))
 	if err != nil {
+		log.Printf("report: slot=%v result=%v: %v", payload["slot"], payload["result"], err)
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -131,10 +133,16 @@ func Report(c *Config, payload map[string]any) error {
 	client := &http.Client{Timeout: 8 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
+		log.Printf("report: slot=%v result=%v: %v", payload["slot"], payload["result"], err)
 		spool(b)
 		return err
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
+	log.Printf("report: slot=%v result=%v HTTP %d", payload["slot"], payload["result"], resp.StatusCode)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		spool(b)
+		return fmt.Errorf("device report HTTP %d", resp.StatusCode)
+	}
 	return nil
 }
 

@@ -124,6 +124,15 @@ func DrawUIIcon(img *image.Gray, name string, r image.Rectangle) bool {
 	return DrawAsset(img, uiAsset(name), r)
 }
 
+func drawCategoryIcon(img *image.Gray, icon, slug string, r image.Rectangle) {
+	if icon == "" {
+		icon = slug
+	}
+	if !DrawUIIcon(img, icon, r) {
+		DrawUIIcon(img, "rss", r)
+	}
+}
+
 func drawWeatherAsset(img *image.Gray, x, y, size int, name string) bool {
 	return DrawAsset(img, weatherAsset(name), image.Rect(x, y, x+size, y+size))
 }

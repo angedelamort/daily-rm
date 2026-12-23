@@ -978,7 +978,7 @@ func (a *App) refreshSuspendScreen() error {
 	}
 	_ = dailysuspend.Report(cfg, map[string]any{
 		"at": time.Now().UTC(), "slot": "manual", "result": "success", "stage": "download",
-		"image_hash": hash, "agent_version": update.Version, "battery": battery.Percent(), "wifi": "up",
+		"imageHash": hash, "agent_version": update.Version, "battery": battery.Percent(), "wifi": "up",
 	})
 	b, err := os.ReadFile(dailysuspend.ImagePath())
 	if err != nil {

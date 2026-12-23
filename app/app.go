@@ -105,11 +105,6 @@ func (a *App) SuspendView() model.SuspendView {
 	teams, _ := a.Store.ListTeams()
 	games, _ := a.Store.ListGames()
 	v.Sports = sports.Featured(teams, games, st.Timezone, lang)
-	if d := a.Store.LatestDevice(); d != nil {
-		if d.LastSuccessAt != nil {
-			v.UpdatedAt = *d.LastSuccessAt
-		}
-	}
 	return v
 }
 
@@ -330,8 +325,12 @@ func (a *App) homeButtons(lang string, st model.Settings) []model.HomeButton {
 	cats, _ := a.Store.ListCategories()
 	home := store.NormalizeHomeCategories(st.HomeCategories, cats)
 	out := make([]model.HomeButton, 0, len(home))
+	icons := make(map[string]string, len(cats))
+	for _, cat := range cats {
+		icons[cat.Slug] = cat.Icon
+	}
 	for _, slug := range home {
-		out = append(out, model.HomeButton{ID: slug, Label: a.categoryLabel(lang, slug)})
+		out = append(out, model.HomeButton{ID: slug, Label: a.categoryLabel(lang, slug), Icon: icons[slug]})
 	}
 	return out
 }

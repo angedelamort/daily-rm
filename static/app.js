@@ -13,7 +13,8 @@ const I18N = {
     font_small: "small", font_medium: "medium", font_large: "large",
     feeds: "Feeds", add_feed: "Add feed", poll_now: "Poll now",
     categories: "Categories", add_category: "Add category", category_name: "Category name",
-    category_help: "Built-in categories stay put. Add your own, such as AI, then pin them from the tablet Plus page.",
+    category_help: "Built-in categories stay put. Choose an icon for your own categories, then pin them from the tablet More page.",
+    choose_icon: "Choose an icon",
     builtin: "Built-in", custom: "Custom",
     title: "Title", url: "URL", last_poll: "Last poll", remove: "Remove", no_feeds: "No feeds yet.",
     enable: "Enable", disable: "Disable", enabled: "Enabled", disabled: "Disabled", status: "Status",
@@ -48,7 +49,8 @@ const I18N = {
     font_small: "petit", font_medium: "moyen", font_large: "grand",
     feeds: "Flux", add_feed: "Ajouter un flux", poll_now: "Actualiser",
     categories: "Catégories", add_category: "Ajouter une catégorie", category_name: "Nom de la catégorie",
-    category_help: "Les catégories de base restent en place. Ajoutez les vôtres, comme IA, puis épinglez-les depuis Plus sur la tablette.",
+    category_help: "Les catégories de base restent en place. Choisissez une icône pour vos catégories, puis épinglez-les depuis Plus sur la tablette.",
+    choose_icon: "Choisir une icône",
     builtin: "Base", custom: "Perso",
     title: "Titre", url: "URL", last_poll: "Dernière lecture", remove: "Retirer", no_feeds: "Aucun flux pour l’instant.",
     enable: "Activer", disable: "Désactiver", enabled: "Activé", disabled: "Désactivé", status: "État",
@@ -128,17 +130,6 @@ const HOME_CATS = [
   ["environment", { en: "Environment", fr: "Environnement" }],
 ];
 
-const CAT_ICON = {
-  world: "world", World: "world", Monde: "world",
-  technology: "technology", Technology: "technology", Technologie: "technology",
-  science: "science", Science: "science",
-  gaming: "gaming", Gaming: "gaming", Jeux: "gaming",
-  sports: "sports", Sports: "sports",
-  business: "business", Business: "business", Affaires: "business",
-  environment: "rss", Environment: "rss", Environnement: "rss",
-  top: "top",
-};
-
 function catLabel(cat) {
   const found = HOME_CATS.find(([slug]) => slug === cat.slug);
   if (found) return found[1][uiLang] || found[1].en;
@@ -153,7 +144,7 @@ function t(key) {
 }
 
 function icon(name, cls = "icon") {
-  return `<img class="${cls}" src="/assets/ui/${name}.png" alt="">`;
+  return `<img class="${cls}" src="/assets/ui/${escapeAttr(name)}.png" alt="">`;
 }
 
 function iconBtn(name, title, attrs, primary = false) {
@@ -164,8 +155,26 @@ function fontLabel(size) {
   return t("font_" + (size || "medium"));
 }
 
-function catIcon(name) {
-  return CAT_ICON[name] || "rss";
+function categoryChip(cat, label) {
+  return `<span class="cat-chip" data-category-icon="${cat?.id || ""}">${icon(cat?.icon || "rss")} ${escapeHtml(label || "")}</span>`;
+}
+
+function categoryIconSummary(choice) {
+  const label = choice[uiLang] || choice.en;
+  return `${icon(choice.id)} <span>${escapeHtml(label)}</span> ${icon("chevron_right", "category-icon-chevron")}`;
+}
+
+function categoryIconPicker(choices, selected, categoryId = "") {
+  const current = choices.find(choice => choice.id === selected) || choices[0];
+  return `<details class="category-icon-picker" data-category-id="${categoryId}">
+    <summary title="${escapeAttr(t("choose_icon"))}">${categoryIconSummary(current)}</summary>
+    <input type="hidden" name="icon" value="${escapeAttr(current.id)}">
+    <div class="category-icon-options" role="group" aria-label="${escapeAttr(t("choose_icon"))}">
+      ${choices.map(choice => `<button type="button" class="category-icon-option" data-icon-choice="${escapeAttr(choice.id)}" aria-pressed="${choice.id === current.id}">
+        ${icon(choice.id)}<span>${escapeHtml(choice[uiLang] || choice.en)}</span>
+      </button>`).join("")}
+    </div>
+  </details>`;
 }
 
 function applyChrome() {
@@ -235,6 +244,18 @@ async function loadLanguage() {
 }
 
 async function boot() {
+  document.addEventListener("click", (e) => {
+    document.querySelectorAll(".category-icon-picker[open]").forEach(picker => {
+      if (!picker.contains(e.target)) picker.open = false;
+    });
+  });
+  document.addEventListener("keydown", (e) => {
+    const picker = e.target.closest(".category-icon-picker[open]");
+    if (e.key === "Escape" && picker) {
+      picker.open = false;
+      picker.querySelector("summary").focus();
+    }
+  });
   $("#login-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -532,18 +553,21 @@ function hit(h, x, y) {
 }
 
 async function renderFeeds() {
-  const [feeds, cats] = await Promise.all([api("/api/feeds"), api("/api/categories")]);
+  const [feeds, cats, choices] = await Promise.all([api("/api/feeds"), api("/api/categories"), api("/api/category-icons")]);
   view().innerHTML = `
     <div class="panel">
       <h2>${icon("rss")} ${t("categories")}</h2>
       <p class="help">${t("category_help")}</p>
       <form id="add-category" class="row">
         <input name="name" placeholder="${escapeAttr(t("category_name"))}" required>
+        ${categoryIconPicker(choices, "rss")}
         <button class="icon-text" title="${escapeAttr(t("add_category"))}">${icon("plus")} ${t("add_category")}</button>
       </form>
+      <p id="category-error" class="error" role="alert" hidden></p>
       <div class="cat-list">
         ${cats.map(c => `<div class="cat-row">
-          <span class="cat-chip">${icon(catIcon(c.slug) !== "rss" ? catIcon(c.slug) : catIcon(c.name))} ${escapeHtml(catLabel(c))}</span>
+          ${categoryChip(c, catLabel(c))}
+          ${c.builtin ? "" : categoryIconPicker(choices, c.icon, c.id)}
           <span class="badge ${c.builtin ? "badge-on" : "badge-off"}">${t(c.builtin ? "builtin" : "custom")}</span>
           ${c.builtin ? "" : iconBtn("trash", t("remove"), `data-del-cat="${c.id}"`)}
         </div>`).join("")}
@@ -562,7 +586,7 @@ async function renderFeeds() {
         <tbody>
           ${feeds.map(f => `<tr class="${f.enabled ? "" : "feed-off"}">
             <td>${escapeHtml(f.title)}</td>
-            <td><span class="cat-chip">${icon(catIcon(f.category))} ${escapeHtml(f.category)}</span></td>
+            <td>${categoryChip(cats.find(c => c.id === f.categoryId), f.category)}</td>
             <td class="muted">${escapeHtml(f.url)}</td>
             <td><span class="badge ${f.enabled ? "badge-on" : "badge-off"}">${t(f.enabled ? "enabled" : "disabled")}</span></td>
             <td>${f.lastError ? `<span class="error">${escapeHtml(f.lastError)}</span>` : (f.lastPoll || "—")}</td>
@@ -577,8 +601,15 @@ async function renderFeeds() {
   $("#add-category").onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    await api("/api/categories", { method: "POST", body: JSON.stringify({ name: fd.get("name") }) });
-    renderFeeds();
+    const error = $("#category-error");
+    error.hidden = true;
+    try {
+      await api("/api/categories", { method: "POST", body: JSON.stringify({ name: fd.get("name"), icon: fd.get("icon") }) });
+      renderFeeds();
+    } catch (err) {
+      error.textContent = err.message;
+      error.hidden = false;
+    }
   };
   $("#add-feed").onsubmit = async (e) => {
     e.preventDefault();
@@ -590,6 +621,34 @@ async function renderFeeds() {
   view().onclick = async (e) => {
     const btn = e.target.closest("button");
     if (!btn) return;
+    if (btn.dataset.iconChoice) {
+      const picker = btn.closest(".category-icon-picker");
+      const choice = choices.find(choice => choice.id === btn.dataset.iconChoice);
+      const categoryId = picker.dataset.categoryId;
+      const error = $("#category-error");
+      const input = picker.querySelector("input[name=icon]");
+      const summary = picker.querySelector("summary");
+      error.hidden = true;
+      const options = picker.querySelectorAll("[data-icon-choice]");
+      options.forEach(option => { option.disabled = true; });
+      try {
+        if (categoryId && input.value !== choice.id) {
+          await api("/api/categories/" + categoryId, { method: "PATCH", body: JSON.stringify({ icon: choice.id }) });
+          view().querySelectorAll(`[data-category-icon="${categoryId}"] img`).forEach(img => { img.src = `/assets/ui/${choice.id}.png`; });
+        }
+        input.value = choice.id;
+        summary.innerHTML = categoryIconSummary(choice);
+        options.forEach(option => option.setAttribute("aria-pressed", String(option === btn)));
+        picker.open = false;
+        summary.focus();
+      } catch (err) {
+        error.textContent = err.message;
+        error.hidden = false;
+      } finally {
+        options.forEach(option => { option.disabled = false; });
+      }
+      return;
+    }
     if (btn.dataset.delCat) {
       await api("/api/categories/" + btn.dataset.delCat, { method: "DELETE" });
       renderFeeds();
@@ -611,7 +670,7 @@ async function renderFeeds() {
 }
 
 async function renderArticles() {
-  const articles = await api("/api/articles");
+  const [articles, cats] = await Promise.all([api("/api/articles"), api("/api/categories")]);
   view().innerHTML = `
     <div class="panel">
       <h2>${icon("book_open")} ${t("articles")}</h2>
@@ -620,7 +679,7 @@ async function renderArticles() {
         <tbody>
           ${articles.map(a => `<tr>
             <td>${a.unread ? "● " : ""}${escapeHtml(a.title)}<div class="muted">${escapeHtml(a.synopsis || "")}</div></td>
-            <td><span class="cat-chip">${icon(catIcon(a.category))} ${escapeHtml(a.category || "")}</span></td>
+            <td>${categoryChip(cats.find(c => c.id === a.categoryId), a.category)}</td>
             <td>${escapeHtml(a.extractStatus)}</td>
             <td class="icon-actions">
               ${iconBtn(a.homepageHide ? "eye" : "eye_off", a.homepageHide ? t("show") : t("hide"), `data-hide="${a.id}"`)}

@@ -72,11 +72,7 @@ func DrawMorePage(lang string, items []model.MoreItem) *image.Gray {
 	for i, item := range items {
 		row := moreRowRect(i)
 		outline(img, row, 2)
-		icon := item.Slug
-		if uiAsset(icon) == nil {
-			icon = "rss"
-		}
-		DrawUIIcon(img, icon, image.Rect(row.Min.X+20, row.Min.Y+16, row.Min.X+80, row.Min.Y+76))
+		drawCategoryIcon(img, item.Icon, item.Slug, image.Rect(row.Min.X+20, row.Min.Y+16, row.Min.X+80, row.Min.Y+76))
 		label := item.Label
 		if label == "" {
 			label = i18n.Category(lang, item.Slug)

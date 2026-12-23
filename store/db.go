@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS categories (
   name    TEXT NOT NULL UNIQUE,
   slug    TEXT NOT NULL UNIQUE,
   sort    INTEGER NOT NULL DEFAULT 0,
-  builtin INTEGER NOT NULL DEFAULT 0
+  builtin INTEGER NOT NULL DEFAULT 0,
+  icon    TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS feeds (
@@ -169,6 +170,14 @@ func migrate(db *sql.DB) error {
 	}
 	if n == 0 {
 		if _, err := db.Exec(`ALTER TABLE categories ADD COLUMN builtin INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return err
+		}
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('categories') WHERE name = 'icon'`).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		if _, err := db.Exec(`ALTER TABLE categories ADD COLUMN icon TEXT NOT NULL DEFAULT ''`); err != nil {
 			return err
 		}
 	}

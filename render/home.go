@@ -23,9 +23,14 @@ var defaultButtons = []model.HomeButton{
 }
 
 const (
-	homePagerY     = 1568
-	homeGridBottom = 1528
-	homeGridLater  = 9
+	homePagerY      = 1568
+	homeGridBottom  = 1528
+	homeGridLater   = 9
+	homeActionSize  = 52
+	homeActionLeft  = 36
+	homeActionRight = 36 + 3*342 + 326
+	homeActionHitY  = 1536
+	homeActionHitH  = 88
 )
 
 // HomeShowsStrips reports whether weather/sports belong on this homepage.
@@ -207,8 +212,8 @@ func DrawHome(page model.HomePage, images map[int64]image.Image) *image.Gray {
 	}
 
 	drawPager(img, page.Page, page.Pages)
-	drawHomeAction(img, homeActionRect(0), "arrow_up", i18n.T(lang, "home_first"))
-	drawHomeAction(img, homeActionRect(1), "refresh", i18n.T(lang, "home_reload"))
+	DrawUIIcon(img, "home", homeActionRect(0))
+	DrawUIIcon(img, "refresh", homeActionRect(1))
 
 	buttons := homeButtons(page)
 	for i, b := range buttons {
@@ -217,11 +222,7 @@ func DrawHome(page model.HomePage, images map[int64]image.Image) *image.Gray {
 		row := slot / 4
 		r := image.Rect(36+col*342, 1640+row*110, 36+col*342+326, 1640+row*110+96)
 		outline(img, r, 2)
-		icon := b.ID
-		if uiAsset(icon) == nil {
-			icon = "rss"
-		}
-		DrawUIIcon(img, icon, image.Rect(r.Min.X+18, r.Min.Y+16, r.Min.X+78, r.Min.Y+76))
+		drawCategoryIcon(img, b.Icon, b.ID, image.Rect(r.Min.X+18, r.Min.Y+16, r.Min.X+78, r.Min.Y+76))
 		label := b.Label
 		if label == "" {
 			label = i18n.Category(lang, b.ID)
@@ -355,22 +356,25 @@ func drawCard(img *image.Gray, c model.Card, src image.Image, r image.Rectangle,
 }
 
 func homeActionRect(side int) image.Rectangle {
-	x := 36
+	y := homePagerY - homeActionSize/2
 	if side > 0 {
-		x = 1042
+		return image.Rect(homeActionRight-homeActionSize, y, homeActionRight, y+homeActionSize)
 	}
-	return image.Rect(x, 1536, x+326, 1624)
+	return image.Rect(homeActionLeft, y, homeActionLeft+homeActionSize, y+homeActionSize)
 }
 
 func homeActionHit(id string, side int) model.HitBox {
 	r := homeActionRect(side)
-	return model.HitBox{ID: id, X: r.Min.X, Y: r.Min.Y, W: r.Dx(), H: r.Dy()}
-}
-
-func drawHomeAction(img *image.Gray, r image.Rectangle, icon, label string) {
-	outline(img, r, 2)
-	DrawUIIcon(img, icon, image.Rect(r.Min.X+18, r.Min.Y+16, r.Min.X+74, r.Min.Y+72))
-	drawHomeButtonLabel(img, image.Rect(r.Min.X+84, r.Min.Y, r.Max.X-12, r.Max.Y), label)
+	pad := 22
+	x := r.Min.X - pad
+	if x < 8 {
+		x = 8
+	}
+	w := r.Dx() + pad*2
+	if x+w > model.EinkWidth-8 {
+		w = model.EinkWidth - 8 - x
+	}
+	return model.HitBox{ID: id, X: x, Y: homeActionHitY, W: w, H: homeActionHitH}
 }
 
 func drawPager(img *image.Gray, page, pages int) {

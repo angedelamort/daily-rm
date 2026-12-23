@@ -1,6 +1,7 @@
 package render
 
 import (
+	"image"
 	"strings"
 	"testing"
 	"time"
@@ -86,6 +87,13 @@ func TestHomeHitLayoutHidesStripsOffFrontPage(t *testing.T) {
 	if !hasHit(hits, "first") || !hasHit(hits, "reload") {
 		t.Fatalf("homepage should expose first-page and refresh: %+v", hits)
 	}
+	first, reload := hitByID(hits, "first"), hitByID(hits, "reload")
+	if first.X > 40 || first.Y != 1536 || first.H != 88 {
+		t.Fatalf("home icon hit should sit on the left pager row: %+v", first)
+	}
+	if reload.X+reload.W < 1360 || reload.Y != first.Y || reload.H != first.H {
+		t.Fatalf("refresh icon hit should sit on the right pager row: %+v", reload)
+	}
 
 	cat := model.HomePage{Category: "technology", Page: 0, Sports: model.SportsChip{Visible: true}}
 	cat.Hero = &model.Card{ArticleID: 1}
@@ -141,6 +149,37 @@ func TestEmbeddedWeatherIcon(t *testing.T) {
 	}
 	if uiAsset("rss") == nil {
 		t.Fatal("missing rss icon")
+	}
+}
+
+func TestCategoryIconAssetsAndRendering(t *testing.T) {
+	for _, choice := range model.CategoryIcons {
+		asset := uiAsset(choice.ID)
+		if asset == nil || asset.Bounds().Dx() != 320 || asset.Bounds().Dy() != 320 {
+			t.Errorf("missing or incorrectly sized category icon %q", choice.ID)
+		}
+	}
+	page := model.HomePage{
+		HomeButtons: []model.HomeButton{{ID: "custom-news", Label: "Custom news", Icon: "ai"}},
+	}
+	home := DrawHome(page, nil)
+	more := DrawMorePage("en", []model.MoreItem{{Category: model.Category{Slug: "custom-news", Icon: "ai"}}})
+	for _, screen := range []struct {
+		img *image.Gray
+		r   image.Rectangle
+	}{
+		{home, image.Rect(54, 1656, 114, 1716)},
+		{more, image.Rect(68, 184, 128, 244)},
+	} {
+		expected := newCanvas()
+		DrawUIIcon(expected, "ai", screen.r)
+		for y := screen.r.Min.Y; y < screen.r.Max.Y; y++ {
+			for x := screen.r.Min.X; x < screen.r.Max.X; x++ {
+				if screen.img.GrayAt(x, y) != expected.GrayAt(x, y) {
+					t.Fatalf("selected category icon differs at %d,%d", x, y)
+				}
+			}
+		}
 	}
 }
 
@@ -251,10 +290,14 @@ func TestMoreHitsIncludePins(t *testing.T) {
 }
 
 func hasHit(hits []model.HitBox, id string) bool {
+	return hitByID(hits, id).ID != ""
+}
+
+func hitByID(hits []model.HitBox, id string) model.HitBox {
 	for _, h := range hits {
 		if h.ID == id {
-			return true
+			return h
 		}
 	}
-	return false
+	return model.HitBox{}
 }

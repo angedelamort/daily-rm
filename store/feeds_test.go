@@ -103,6 +103,21 @@ func TestCustomCategoryAndHomePins(t *testing.T) {
 	if ai.Slug != "intelligence-artificielle" || ai.Builtin {
 		t.Fatalf("custom category: %+v", ai)
 	}
+	if ai.Icon != "rss" {
+		t.Fatalf("default icon: %q", ai.Icon)
+	}
+	if err := st.SetCategoryIcon(ai.ID, "ai"); err != nil {
+		t.Fatal(err)
+	}
+	if updated, err := st.CategoryByID(ai.ID); err != nil || updated.Icon != "ai" {
+		t.Fatalf("updated icon: %+v, %v", updated, err)
+	}
+	if err := st.SetCategoryIcon(ai.ID, "trash"); err == nil {
+		t.Fatal("expected invalid icon to be rejected")
+	}
+	if err := st.SetCategoryIcon(cats[0].ID, "ai"); err == nil {
+		t.Fatal("expected built-in icon change to fail")
+	}
 	if err := st.DeleteCategory(cats[0].ID); err == nil {
 		t.Fatal("expected built-in delete to fail")
 	}
@@ -121,5 +136,42 @@ func TestCustomCategoryAndHomePins(t *testing.T) {
 	}
 	if err := st.DeleteCategory(ai.ID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCategoryIconMigration(t *testing.T) {
+	db, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	st := New(db)
+	if err := st.Seed(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`ALTER TABLE categories DROP COLUMN icon`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO categories(name, slug) VALUES('Custom feed', 'custom-feed')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	if cat, err := st.CategoryBySlug("custom-feed"); err != nil || cat.Icon != "rss" {
+		t.Fatalf("migrated category: %+v, %v", cat, err)
+	}
+	if cat, err := st.CategoryBySlug("environment"); err != nil || cat.Icon != "environment" {
+		t.Fatalf("environment category: %+v, %v", cat, err)
+	}
+	cat, err := st.AddCategoryWithIcon("Custom news", "photography")
+	if err != nil || cat.Icon != "photography" {
+		t.Fatalf("created category: %+v, %v", cat, err)
+	}
+	if err := migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	if cat, err := st.CategoryBySlug("custom-news"); err != nil || cat.Icon != "photography" {
+		t.Fatalf("icon after migrating again: %+v, %v", cat, err)
 	}
 }

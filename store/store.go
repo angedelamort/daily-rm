@@ -219,13 +219,16 @@ func (s *Store) Seed() error {
 	return nil
 }
 
-const categorySelect = `SELECT id, name, slug, sort, builtin FROM categories`
+const categorySelect = `SELECT id, name, slug, sort, builtin, icon FROM categories`
 
 func scanCategory(sc interface{ Scan(...any) error }) (model.Category, error) {
 	var c model.Category
 	var builtin int
-	err := sc.Scan(&c.ID, &c.Name, &c.Slug, &c.Sort, &builtin)
+	err := sc.Scan(&c.ID, &c.Name, &c.Slug, &c.Sort, &builtin, &c.Icon)
 	c.Builtin = builtin != 0
+	if c.Builtin || !model.ValidCategoryIcon(c.Icon) {
+		c.Icon = model.DefaultCategoryIcon(c.Slug)
+	}
 	return c, err
 }
 
@@ -285,6 +288,11 @@ func reservedCategorySlug(slug string) bool {
 
 // AddCategory inserts a custom feed category.
 func (s *Store) AddCategory(name string) (model.Category, error) {
+	return s.AddCategoryWithIcon(name, "")
+}
+
+// AddCategoryWithIcon inserts a custom category with a selected pictogram.
+func (s *Store) AddCategoryWithIcon(name, icon string) (model.Category, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return model.Category{}, fmt.Errorf("name required")
@@ -292,6 +300,9 @@ func (s *Store) AddCategory(name string) (model.Category, error) {
 	base := Slugify(name)
 	if reservedCategorySlug(base) {
 		return model.Category{}, fmt.Errorf("invalid category name")
+	}
+	if icon != "" && !model.ValidCategoryIcon(icon) {
+		return model.Category{}, fmt.Errorf("invalid category icon")
 	}
 	slug := base
 	for i := 2; ; i++ {
@@ -302,12 +313,34 @@ func (s *Store) AddCategory(name string) (model.Category, error) {
 	}
 	var maxSort int
 	_ = s.db.QueryRow(`SELECT COALESCE(MAX(sort), 0) FROM categories`).Scan(&maxSort)
-	res, err := s.db.Exec(`INSERT INTO categories(name, slug, sort, builtin) VALUES(?,?,?,0)`, name, slug, maxSort+1)
+	if icon == "" {
+		icon = model.DefaultCategoryIcon(slug)
+	}
+	res, err := s.db.Exec(`INSERT INTO categories(name, slug, sort, builtin, icon) VALUES(?,?,?,0,?)`, name, slug, maxSort+1, icon)
 	if err != nil {
 		return model.Category{}, err
 	}
 	id, _ := res.LastInsertId()
 	return s.CategoryByID(id)
+}
+
+// SetCategoryIcon changes the pictogram of an existing custom category.
+func (s *Store) SetCategoryIcon(id int64, icon string) error {
+	if !model.ValidCategoryIcon(icon) {
+		return fmt.Errorf("invalid category icon")
+	}
+	res, err := s.db.Exec(`UPDATE categories SET icon = ? WHERE id = ? AND builtin = 0`, icon, id)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return fmt.Errorf("custom category not found")
+	}
+	return nil
 }
 
 // DeleteCategory removes a custom category that has no feeds.

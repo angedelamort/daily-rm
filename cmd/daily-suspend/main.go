@@ -117,7 +117,7 @@ func fetch() error {
 	}
 	_ = dailysuspend.Report(cfg, map[string]any{
 		"at": time.Now().UTC(), "slot": "manual", "result": result, "stage": stage,
-		"error": msg, "image_hash": hash, "duration_ms": time.Since(start).Milliseconds(),
+		"error": msg, "imageHash": hash, "durationMs": time.Since(start).Milliseconds(),
 		"agent_version": update.Version, "wifi": "up",
 	})
 	if err != nil {
