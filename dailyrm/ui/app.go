@@ -52,13 +52,15 @@ const idleTimeout = 10 * time.Minute
 
 // App is the Daily Reader tablet UI.
 type App struct {
-	cfg     *config.Config
-	cfgPath string
-	client  *api.Client
-	cache   *cache.Store
-	fb      fb.Device
-	in      input.Device
-	w, h    int
+	edition  *edition
+	readDone chan struct{}
+	cfg      *config.Config
+	cfgPath  string
+	client   *api.Client
+	cache    *cache.Store
+	fb       fb.Device
+	in       input.Device
+	w, h     int
 
 	view     viewKind
 	category string
@@ -96,12 +98,13 @@ type App struct {
 }
 
 type homeLoad struct {
-	gen  int
-	home model.HomePage
-	page int
-	lang string
-	png  []byte
-	err  error
+	background bool
+	gen        int
+	home       model.HomePage
+	page       int
+	lang       string
+	png        []byte
+	err        error
 }
 
 func New(cfg *config.Config, path string, client *api.Client, store *cache.Store, device fb.Device, in input.Device) *App {
@@ -112,16 +115,7 @@ func New(cfg *config.Config, path string, client *api.Client, store *cache.Store
 func (a *App) tr(key string) string { return i18n.T(a.lang, key) }
 
 func (a *App) settingRows() []string {
-	rows := []string{"server", "pair", "font", "check", "install"}
-	if dailysuspend.Installed() {
-		rows = append(rows, "suspend-refresh", "suspend-remove")
-	} else {
-		rows = append(rows, "suspend-install")
-	}
-	if !launcher.BookInstalled() {
-		rows = append(rows, "book-install")
-	}
-	return append(rows, "cache", "save", "exit")
+	return append([]string{"server", "pair", "font"}, a.settingsActions()...)
 }
 
 func (a *App) settingsActions() []string {
@@ -131,6 +125,7 @@ func (a *App) settingsActions() []string {
 	} else {
 		action = append(action, "suspend-install")
 	}
+	action = append(action, "poweroff")
 	if !launcher.BookInstalled() {
 		action = append(action, "book-install")
 	}
@@ -163,6 +158,8 @@ func (a *App) Run(ctx context.Context) error {
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	a.loads = make(chan homeLoad, 1)
+	tick := time.NewTicker(time.Minute)
+	defer tick.Stop()
 	events := watchInput(runCtx, a.in.Events(runCtx), idleTimeout, cancel)
 	if a.cfg.ServerURL == "" || a.cfg.Token == "" {
 		a.openSettings(a.tr("set_need_setup"))
@@ -173,6 +170,10 @@ func (a *App) Run(ctx context.Context) error {
 		select {
 		case <-runCtx.Done():
 			return runCtx.Err()
+		case <-tick.C:
+			if a.view == viewHome && !a.loading && a.edition != nil && time.Since(a.edition.started) >= 30*time.Minute {
+				a.loadHome(runCtx, false)
+			}
 		case res := <-a.loads:
 			a.finishHomeLoad(res)
 		case e, ok := <-events:
@@ -209,6 +210,7 @@ func (a *App) loadHome(ctx context.Context, showConnecting bool) {
 		a.openSettings(a.tr("set_need_setup"))
 		return
 	}
+	background := !showConnecting && a.view == viewHome
 	a.loadGen++
 	gen := a.loadGen
 	a.loading = true
@@ -219,10 +221,11 @@ func (a *App) loadHome(ctx context.Context, showConnecting bool) {
 		}
 		a.drawConnecting()
 	}
-	category, page, lang := a.category, a.page, a.lang
+	pending := a.requestPage(pageKey{a.category, a.page}, a.lang)
 	go func() {
-		res := a.fetchHome(category, page, lang)
+		res := pending.wait()
 		res.gen = gen
+		res.background = background
 		select {
 		case a.loads <- res:
 		case <-ctx.Done():
@@ -249,6 +252,9 @@ func (a *App) finishHomeLoad(res homeLoad) {
 		return
 	}
 	a.loading = false
+	if res.background && (a.view != viewHome || res.err != nil && !unauthorized(res.err)) {
+		return
+	}
 	if res.err != nil {
 		a.handleConnectError(res.err)
 		return
@@ -260,34 +266,77 @@ func (a *App) finishHomeLoad(res homeLoad) {
 	}
 }
 
-func (a *App) fetchHome(category string, page int, lang string) homeLoad {
-	var res homeLoad
-	hp, err := a.client.Home(category, page)
-	if err != nil {
-		res.err = err
-		return res
+type pageKey struct {
+	category string
+	page     int
+}
+
+type pendingPage struct {
+	done   chan struct{}
+	result homeLoad
+}
+
+func (p *pendingPage) wait() homeLoad {
+	<-p.done
+	return p.result
+}
+
+type edition struct {
+	stories map[string][]int64
+	started time.Time
+	pages   map[pageKey]*pendingPage
+	order   []pageKey
+}
+
+// Only the event loop updates the map. Workers publish the image and hits together.
+func (a *App) requestPage(key pageKey, lang string) *pendingPage {
+	if a.edition == nil || time.Since(a.edition.started) >= 30*time.Minute {
+		a.edition = &edition{stories: make(map[string][]int64), started: time.Now(), pages: make(map[pageKey]*pendingPage)}
 	}
-	res.home = hp
-	res.page = hp.Page
-	if hp.Language != "" {
-		lang = i18n.Norm(hp.Language)
-	}
-	res.lang = lang
-	key := fmt.Sprintf("home-v3-%s-%d-%s-%d-%s", category, res.page, lang, battery.Percent(), homeButtonKey(hp))
-	pngBytes := a.cache.Get(key)
-	if pngBytes == nil || hp.ShowStrips {
-		pngBytes, err = a.client.HomeScreen(category, page)
-		if err != nil {
-			res.err = err
-			return res
+	e := a.edition
+	if p := e.pages[key]; p != nil {
+		select {
+		case <-p.done:
+			if p.result.err == nil {
+				return p
+			}
+		default:
+			return p
 		}
-		a.cache.Put(key, pngBytes)
+	} else {
+		if len(e.order) >= 18 {
+			delete(e.pages, e.order[0])
+			e.order = e.order[1:]
+		}
+		e.order = append(e.order, key)
 	}
-	res.png = pngBytes
-	return res
+	pending := &pendingPage{done: make(chan struct{})}
+	e.pages[key] = pending
+	ids := e.stories[key.category]
+	client := a.client
+	go func() {
+		defer close(pending.done)
+		hp, err := client.HomeWithScreen(key.category, key.page, ids)
+		b := hp.Screen
+		hp.Screen = nil
+		if err == nil && len(b) == 0 {
+			b, err = client.HomeScreen(key.category, key.page)
+		}
+		if hp.Language != "" {
+			lang = i18n.Norm(hp.Language)
+		}
+		pending.result = homeLoad{home: hp, page: hp.Page, lang: lang, png: b, err: err}
+	}()
+	return pending
 }
 
 func (a *App) applyHome(res homeLoad) {
+	if a.edition != nil {
+		a.edition.stories[a.category] = res.home.Edition
+	}
+	if res.page+1 < res.home.Pages {
+		a.requestPage(pageKey{a.category, res.page + 1}, res.lang)
+	}
 	a.view = viewHome
 	a.home = res.home
 	a.page = res.page
@@ -399,6 +448,8 @@ func (a *App) tapHome(x, y int) error {
 			continue
 		}
 		switch {
+		case h.ID == "exit":
+			return context.Canceled
 		case h.ID == "settings":
 			a.openSettings("")
 			return nil
@@ -411,8 +462,8 @@ func (a *App) tapHome(x, y int) error {
 			a.category, a.page = "sports", 0
 			return a.showHome()
 		case h.ID == "first":
-			if a.page != 0 {
-				a.page = 0
+			if a.page != 0 || a.category != "top" {
+				a.category, a.page = "top", 0
 				return a.showHome()
 			}
 			return nil
@@ -430,9 +481,7 @@ func (a *App) tapHome(x, y int) error {
 			return a.showHome()
 		}
 	}
-	if y < 120 && x > 1180 {
-		a.openSettings("")
-	}
+
 	return nil
 }
 
@@ -501,6 +550,8 @@ func (a *App) handleTeam(e input.Event) error {
 }
 
 func (a *App) refreshNews() error {
+	a.loadGen++
+	a.loading = false
 	a.connectingText = a.tr("home_refreshing")
 	a.view = viewConnecting
 	a.drawConnecting()
@@ -509,6 +560,7 @@ func (a *App) refreshNews() error {
 		a.handleConnectError(err)
 		return nil
 	}
+	a.edition = nil
 	_ = a.cache.Clear()
 	if store, err := cache.New(config.CacheDir()); err == nil {
 		a.cache = store
@@ -520,13 +572,17 @@ func (a *App) refreshNews() error {
 }
 
 func (a *App) showHome() error {
-	res := a.fetchHome(a.category, a.page, a.lang)
+	if a.loading {
+		a.loadGen++
+		a.loading = false
+	}
+	res := a.requestPage(pageKey{a.category, a.page}, a.lang).wait()
 	if res.err != nil {
 		a.handleConnectError(res.err)
 		return nil
 	}
 	a.applyHome(res)
-	if err := a.drawPNG(res.png, true); err != nil {
+	if err := a.drawPNG(res.png, a.turns%max(1, a.cfg.FullRefreshEvery) == 0); err != nil {
 		a.handleConnectError(err)
 	}
 	return nil
@@ -571,12 +627,14 @@ func (a *App) handleMore(e input.Event) error {
 				if err := a.client.SetHomePin(strings.TrimPrefix(h.ID, "pin:"), true); err != nil {
 					return a.fail(err)
 				}
+				a.edition = nil
 				return a.showMore()
 			}
 			if strings.HasPrefix(h.ID, "unpin:") {
 				if err := a.client.SetHomePin(strings.TrimPrefix(h.ID, "unpin:"), false); err != nil {
 					return a.fail(err)
 				}
+				a.edition = nil
 				return a.showMore()
 			}
 			if strings.HasPrefix(h.ID, "cat:") {
@@ -616,7 +674,7 @@ func (a *App) showArticle(id int64) error {
 	if info.Language != "" {
 		a.lang = i18n.Norm(info.Language)
 	}
-	_ = a.client.MarkRead(id, 0)
+
 	return a.drawArticle()
 }
 
@@ -631,8 +689,18 @@ func (a *App) drawArticle() error {
 		}
 		a.cache.Put(key, b)
 	}
-	_ = a.client.MarkRead(a.articleID, a.artPage)
-	return a.drawPNG(b, a.turns%a.cfg.FullRefreshEvery == 0)
+	// Serialize progress writes so an earlier page cannot overwrite a later one.
+	previous := a.readDone
+	done := make(chan struct{})
+	a.readDone = done
+	go func(id int64, page int) {
+		defer close(done)
+		if previous != nil {
+			<-previous
+		}
+		_ = a.client.MarkRead(id, page)
+	}(a.articleID, a.artPage)
+	return a.drawPNG(b, a.turns%max(1, a.cfg.FullRefreshEvery) == 0)
 }
 
 func (a *App) fail(err error) error {
@@ -664,6 +732,8 @@ func sameServerURL(a, b string) bool {
 func (a *App) forgetPairing() {
 	a.cfg.DeviceID = ""
 	a.cfg.Token = ""
+	a.homePNG = nil
+	a.edition = nil
 	if a.client != nil {
 		a.client.Set(a.cfg.ServerURL, "")
 	}
@@ -769,6 +839,7 @@ func (a *App) drawSettings() {
 		"suspend-install": a.tr("set_suspend_install"),
 		"suspend-remove":  a.tr("set_suspend_remove"),
 		"suspend-refresh": a.tr("set_suspend_refresh"),
+		"poweroff":        a.tr("set_poweroff"),
 		"book-install":    a.tr("set_book_install"),
 		"cache":           a.tr("set_cache"),
 		"save":            a.tr("set_save"),
@@ -776,6 +847,13 @@ func (a *App) drawSettings() {
 	}
 	values := map[string]string{
 		"check": a.updateMsg,
+	}
+	if enabled, err := dailysuspend.AutomaticPowerOffEnabled(); err != nil {
+		values["poweroff"] = a.tr("set_poweroff_unknown")
+	} else if enabled {
+		values["poweroff"] = a.tr("set_poweroff_on")
+	} else {
+		values["poweroff"] = a.tr("set_poweroff_off")
 	}
 	if a.available != nil {
 		values["install"] = a.available.Tag
@@ -923,6 +1001,19 @@ func (a *App) activateSetting(ctx context.Context, id string) error {
 		}
 		a.settingsMsg = a.tr("set_suspend_removed")
 		a.drawSettings()
+	case id == "poweroff":
+		enabled, err := dailysuspend.AutomaticPowerOffEnabled()
+		if err == nil {
+			err = dailysuspend.SetAutomaticPowerOff(!enabled)
+		}
+		if err != nil {
+			a.settingsMsg = err.Error()
+		} else if enabled {
+			a.settingsMsg = a.tr("set_poweroff_disabled")
+		} else {
+			a.settingsMsg = a.tr("set_poweroff_enabled")
+		}
+		a.drawSettings()
 	case id == "book-install":
 		if err := update.EnsureLauncher(ctx); err != nil {
 			a.settingsMsg = err.Error()
@@ -937,6 +1028,7 @@ func (a *App) activateSetting(ctx context.Context, id string) error {
 		a.settingsMsg = a.tr("set_book_installed")
 		a.drawSettings()
 	case id == "cache":
+		a.edition = nil
 		_ = a.cache.Clear()
 		_, _ = cache.New(config.CacheDir())
 		a.homePNG = nil
@@ -944,6 +1036,7 @@ func (a *App) activateSetting(ctx context.Context, id string) error {
 		a.drawSettings()
 	case id == "save":
 		_ = config.Save(a.cfgPath, a.cfg)
+		a.edition = nil
 		a.client.Set(a.cfg.ServerURL, a.cfg.Token)
 		a.reloadHome(ctx)
 	case id == "exit":
@@ -1085,6 +1178,7 @@ func (a *App) commitEdit() error {
 			a.editReturn = viewSettings
 		} else {
 			_ = config.Save(a.cfgPath, a.cfg)
+			a.edition = nil
 			a.client.Set(a.cfg.ServerURL, a.cfg.Token)
 		}
 	} else {
@@ -1095,6 +1189,7 @@ func (a *App) commitEdit() error {
 			a.cfg.DeviceID = id
 			a.cfg.Token = tok
 			_ = config.Save(a.cfgPath, a.cfg)
+			a.edition = nil
 			a.client.Set(a.cfg.ServerURL, a.cfg.Token)
 			a.syncSuspendAuth()
 			a.settingsMsg = a.tr("set_paired")
@@ -1102,17 +1197,6 @@ func (a *App) commitEdit() error {
 	}
 	a.leaveKeyboard()
 	return nil
-}
-
-func homeButtonKey(hp model.HomePage) string {
-	if len(hp.HomeButtons) == 0 {
-		return "default"
-	}
-	ids := make([]string, 0, len(hp.HomeButtons))
-	for _, b := range hp.HomeButtons {
-		ids = append(ids, b.ID)
-	}
-	return strings.Join(ids, "-")
 }
 
 func clip(s string, n int) string {

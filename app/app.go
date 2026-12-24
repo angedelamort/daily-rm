@@ -2,6 +2,7 @@
 package app
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -154,6 +155,7 @@ func (a *App) Invalidate() {
 
 func cardFrom(art model.Article, hit model.HitBox, lang string) model.Card {
 	return model.Card{
+		Source:      art.Publisher(),
 		ArticleID:   art.ID,
 		Category:    i18n.CategoryName(lang, art.Category),
 		Title:       art.Title,
@@ -161,26 +163,35 @@ func cardFrom(art model.Article, hit model.HitBox, lang string) model.Card {
 		ReadMinutes: art.ReadMinutes,
 		Unread:      art.Unread,
 		ImageURL:    fmt.Sprintf("/api/articles/%d/image", art.ID),
-		HasImage:    decodeFile(art.ImagePath) != nil,
-		Hit:         hit,
+
+		Hit: hit,
 	}
 }
 
 // Home builds the homepage model for a category and page.
 func (a *App) Home(category string, page int) (model.HomePage, map[int64]image.Image, error) {
+	return a.home(category, page, nil)
+}
+
+func (a *App) home(category string, page int, ids []int64) (model.HomePage, map[int64]image.Image, error) {
 	if category == "" {
 		category = "top"
 	}
-	arts, err := a.Store.HomepageArticles(category, 80)
+	arts, err := a.Store.EditionArticles(category, ids)
 	if err != nil {
 		return model.HomePage{}, nil, err
 	}
 	st := a.Store.LoadSettings()
 	lang := i18n.Norm(st.Language)
-	_ = a.Sports.Refresh()
-	teams, _ := a.Store.ListTeams()
-	games, _ := a.Store.ListGames()
-	wx := a.Weather.Get(st.WeatherLat, st.WeatherLon, st.WeatherLabel, st.Timezone)
+	var wx model.Weather
+	var chip model.SportsChip
+	if (category == "top" || category == "") && page <= 0 {
+		_ = a.Sports.Refresh()
+		teams, _ := a.Store.ListTeams()
+		games, _ := a.Store.ListGames()
+		chip = sports.Featured(teams, games, st.Timezone, lang)
+		wx = a.Weather.Get(st.WeatherLat, st.WeatherLon, st.WeatherLabel, st.Timezone)
+	}
 
 	perFirst := 4 // hero + 3
 	perLater := render.HomeGridLater()
@@ -203,46 +214,50 @@ func (a *App) Home(category string, page int) (model.HomePage, map[int64]image.I
 		Language:     lang,
 		SectionTitle: "",
 		Date:         i18n.FormatHomeDate(time.Now().In(a.loc()), lang),
-		Updated:      i18n.FormatHomeClock(time.Now().In(a.loc()), lang),
 		Weather:      wx,
-		Sports:       sports.Featured(teams, games, st.Timezone, lang),
+		Sports:       chip,
 		HomeButtons:  a.homeButtons(lang, st),
+	}
+	for _, art := range arts {
+		hp.Edition = append(hp.Edition, art.ID)
 	}
 	if category != "" && category != "top" {
 		hp.SectionTitle = a.categoryLabel(lang, category)
 	}
 	if d := a.Store.LatestDevice(); d != nil {
 		hp.Battery = d.LastBattery
-		if d.LastSuccessAt != nil {
-			hp.Updated = i18n.FormatHomeClock(d.LastSuccessAt.In(a.loc()), lang)
+	}
+	if updated := a.Store.LastNewsUpdate(category); updated != nil {
+		local := updated.In(a.loc())
+		hp.Updated = i18n.FormatHomeClock(local, lang)
+		if i18n.FormatHomeDate(local, lang) != hp.Date {
+			hp.Updated = local.Format("02/01") + "  " + hp.Updated
 		}
 	}
 
 	images := map[int64]image.Image{}
-	load := func(art model.Article) {
-		if img := decodeFile(art.ImagePath); img != nil {
+	load := func(art model.Article) model.Card {
+		card := cardFrom(art, model.HitBox{ID: fmt.Sprintf("article:%d", art.ID)}, lang)
+		img := decodeFile(art.ImagePath)
+		card.HasImage = img != nil
+		if card.HasImage {
 			images[art.ID] = img
 		}
+		return card
 	}
 
 	if page == 0 {
 		if len(arts) > 0 {
-			c := cardFrom(arts[0], model.HitBox{ID: fmt.Sprintf("article:%d", arts[0].ID)}, lang)
+			c := load(arts[0])
 			hp.Hero = &c
-			load(arts[0])
 		}
 		for i := 1; i < len(arts) && i < 4; i++ {
-			c := cardFrom(arts[i], model.HitBox{ID: fmt.Sprintf("article:%d", arts[i].ID)}, lang)
-			hp.Cards = append(hp.Cards, c)
-			load(arts[i])
+			hp.Cards = append(hp.Cards, load(arts[i]))
 		}
 	} else {
 		start := perFirst + (page-1)*perLater
 		for i := 0; i < perLater && start+i < len(arts); i++ {
-			art := arts[start+i]
-			c := cardFrom(art, model.HitBox{ID: fmt.Sprintf("article:%d", art.ID)}, lang)
-			hp.Cards = append(hp.Cards, c)
-			load(art)
+			hp.Cards = append(hp.Cards, load(arts[start+i]))
 		}
 	}
 	render.LayoutHome(&hp)
@@ -273,7 +288,12 @@ func decodeFile(path string) image.Image {
 
 // HomePNG renders a homepage screen.
 func (a *App) HomePNG(category string, page int) ([]byte, model.HomePage, error) {
-	hp, images, err := a.Home(category, page)
+	return a.EditionPNG(category, page, nil)
+}
+
+// EditionPNG renders a page using the order selected when the section was opened.
+func (a *App) EditionPNG(category string, page int, ids []int64) ([]byte, model.HomePage, error) {
+	hp, images, err := a.home(category, page, ids)
 	if err != nil {
 		return nil, hp, err
 	}
@@ -283,7 +303,10 @@ func (a *App) HomePNG(category string, page int) ([]byte, model.HomePage, error)
 
 // WeatherPNG renders the weather page.
 func (a *App) WeatherPNG() []byte {
-	return encodePNG(render.DrawWeatherPage(a.SuspendView()))
+	st := a.Store.LoadSettings()
+	wx := a.Weather.Get(st.WeatherLat, st.WeatherLon, st.WeatherLabel, st.Timezone)
+	a.Weather.CompareHighs(&wx, st.WeatherLat, st.WeatherLon, st.Timezone)
+	return encodePNG(render.DrawWeatherPage(model.SuspendView{Weather: wx, Now: time.Now(), Timezone: st.Timezone, Language: st.Language}))
 }
 
 // ArticlePNG renders one article page and the page count.
@@ -379,16 +402,12 @@ func (a *App) SettingsPreviewPNG(font string) []byte {
 }
 
 func encodePNG(img image.Image) []byte {
-	path := filepath.Join(os.TempDir(), fmt.Sprintf("daily-render-%d.png", time.Now().UnixNano()))
-	f, err := os.Create(path)
-	if err != nil {
+	var buf bytes.Buffer
+	encoder := png.Encoder{CompressionLevel: png.BestSpeed}
+	if err := encoder.Encode(&buf, img); err != nil {
 		return nil
 	}
-	_ = png.Encode(f, img)
-	f.Close()
-	b, _ := os.ReadFile(path)
-	_ = os.Remove(path)
-	return b
+	return buf.Bytes()
 }
 
 // EnsureDirs creates cache folders.

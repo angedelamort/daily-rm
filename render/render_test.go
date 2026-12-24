@@ -91,7 +91,7 @@ func TestHomeHitLayoutHidesStripsOffFrontPage(t *testing.T) {
 	if first.X > 40 || first.Y != 1536 || first.H != 88 {
 		t.Fatalf("home icon hit should sit on the left pager row: %+v", first)
 	}
-	if reload.X+reload.W < 1360 || reload.Y != first.Y || reload.H != first.H {
+	if !hasHit(hits, "settings") || !hasHit(hits, "exit") || reload.X < 1000 || reload.Y != first.Y || reload.H != first.H {
 		t.Fatalf("refresh icon hit should sit on the right pager row: %+v", reload)
 	}
 
@@ -300,4 +300,22 @@ func hitByID(hits []model.HitBox, id string) model.HitBox {
 		}
 	}
 	return model.HitBox{}
+}
+
+func TestWeatherTrend(t *testing.T) {
+	v := model.SuspendView{Language: "fr", Timezone: "America/Toronto"}
+	start := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	for i := 0; i < 14; i++ {
+		high := float64(i%5) - 6
+		v.Weather.Daily = append(v.Weather.Daily, model.DailyWX{Date: start.AddDate(0, 0, i).Format(time.DateOnly), HighC: high, LowC: high - 6, Icon: "mostly_sunny", HistoricalHigh: &high})
+	}
+	for _, n := range []int{0, 1, 6, 7, 8, 14} {
+		w := v
+		w.Weather.Daily = w.Weather.Daily[:n]
+		img := DrawWeatherPage(w)
+
+		if n == 14 && img.GrayAt(144+13*91, 1480+266*2/6).Y > 100 {
+			t.Fatalf("last forecast point missing for %d days", n)
+		}
+	}
 }

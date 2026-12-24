@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 	"unicode"
@@ -461,13 +462,13 @@ func (s *Store) SetHomePin(slug string, pinned bool) ([]string, error) {
 func scanFeed(sc interface{ Scan(...any) error }) (model.Feed, error) {
 	var f model.Feed
 	var enabled, lastPoll int64
-	err := sc.Scan(&f.ID, &f.CategoryID, &f.Category, &f.Title, &f.URL, &enabled, &f.ETag, &f.LastModified, &lastPoll, &f.LastError)
+	err := sc.Scan(&f.ID, &f.CategoryID, &f.Category, &f.Title, &f.URL, &enabled, &f.Importance, &f.ETag, &f.LastModified, &lastPoll, &f.LastError)
 	f.Enabled = enabled != 0
 	f.LastPoll = unixTime(lastPoll)
 	return f, err
 }
 
-const feedSelect = `SELECT f.id, f.category_id, c.name, f.title, f.url, f.enabled, f.etag, f.last_modified, f.last_poll, f.last_error
+const feedSelect = `SELECT f.id, f.category_id, c.name, f.title, f.url, f.enabled, f.importance, f.etag, f.last_modified, f.last_poll, f.last_error
 FROM feeds f JOIN categories c ON c.id = f.category_id`
 
 // ListFeeds returns all feeds.
@@ -507,8 +508,12 @@ func (s *Store) EnabledFeeds() ([]model.Feed, error) {
 }
 
 // AddFeed inserts a feed URL.
-func (s *Store) AddFeed(categoryID int64, title, url string) (model.Feed, error) {
-	res, err := s.db.Exec(`INSERT INTO feeds(category_id, title, url, enabled) VALUES(?,?,?,1)`, categoryID, title, url)
+func (s *Store) AddFeed(categoryID int64, title, url string, priority ...int) (model.Feed, error) {
+	importance := 5
+	if len(priority) > 0 {
+		importance = priority[0]
+	}
+	res, err := s.db.Exec(`INSERT INTO feeds(category_id, title, url, enabled, importance) VALUES(?,?,?,1,?)`, categoryID, title, url, importance)
 	if err != nil {
 		return model.Feed{}, err
 	}
@@ -516,13 +521,17 @@ func (s *Store) AddFeed(categoryID int64, title, url string) (model.Feed, error)
 	return scanFeed(s.db.QueryRow(feedSelect+` WHERE f.id = ?`, id))
 }
 
-// UpdateFeed patches enable / category / title.
-func (s *Store) UpdateFeed(id int64, categoryID int64, title string, enabled bool) error {
+// UpdateFeed preserves priority when the caller only changes feed metadata.
+func (s *Store) UpdateFeed(id int64, categoryID int64, title string, enabled bool, priority ...int) error {
+	var importance any
+	if len(priority) > 0 {
+		importance = priority[0]
+	}
 	en := 0
 	if enabled {
 		en = 1
 	}
-	_, err := s.db.Exec(`UPDATE feeds SET category_id=?, title=?, enabled=? WHERE id=?`, categoryID, title, en, id)
+	_, err := s.db.Exec(`UPDATE feeds SET category_id=?, title=?, enabled=?, importance=COALESCE(?, importance) WHERE id=?`, categoryID, title, en, importance, id)
 	return err
 }
 
@@ -535,8 +544,8 @@ func (s *Store) DeleteFeed(id int64) error {
 // MarkFeedPoll stores poll metadata.
 func (s *Store) MarkFeedPoll(id int64, title, etag, lastMod, lastErr string) error {
 	_, err := s.db.Exec(`UPDATE feeds SET title=CASE WHEN ? != '' THEN ? ELSE title END,
-		etag=?, last_modified=?, last_poll=?, last_error=? WHERE id=?`,
-		title, title, etag, lastMod, nowUnix(), lastErr, id)
+		etag=?, last_modified=?, last_poll=?, last_error=?, last_success=CASE WHEN ?='' THEN ? ELSE last_success END WHERE id=?`,
+		title, title, etag, lastMod, nowUnix(), lastErr, lastErr, nowUnix(), id)
 	return err
 }
 
@@ -628,6 +637,60 @@ func (s *Store) ListArticles(categoryID int64, unreadOnly bool, limit int) ([]mo
 	return out, rows.Err()
 }
 
+// LastNewsUpdate returns the latest successful check of an enabled feed in this section.
+func (s *Store) LastNewsUpdate(category string) *time.Time {
+	var ts int64
+	err := s.db.QueryRow(`SELECT COALESCE(MAX(f.last_success),0) FROM feeds f JOIN categories c ON c.id=f.category_id WHERE f.enabled=1 AND (? IN ('','top','more') OR c.slug=?)`, category, category).Scan(&ts)
+	if err != nil {
+		return nil
+	}
+	return unixTime(ts)
+}
+
+func storyURL(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	q := u.Query()
+	for key := range q {
+		if strings.HasPrefix(strings.ToLower(key), "utm_") || key == "fbclid" || key == "gclid" {
+			q.Del(key)
+		}
+	}
+	u.RawQuery = q.Encode()
+	u.Fragment = ""
+	u.Host = strings.ToLower(u.Host)
+	return strings.TrimSuffix(u.String(), "/")
+}
+
+// EditionArticles preserves the selection and order while feeds are polling.
+func (s *Store) EditionArticles(category string, ids []int64) ([]model.Article, error) {
+	if len(ids) == 0 {
+		return s.HomepageArticles(category, 80)
+	}
+	encoded, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.Query(articleSelect+` JOIN json_each(?) edition ON a.id=edition.value
+ WHERE f.enabled=1 AND a.homepage_hide=0 AND (? IN ('','top','more') OR c.slug=?)
+ ORDER BY edition.key`, string(encoded), category, category)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var articles []model.Article
+	for rows.Next() {
+		a, err := scanArticle(rows)
+		if err != nil {
+			return nil, err
+		}
+		articles = append(articles, a)
+	}
+	return articles, rows.Err()
+}
+
 // HomepageArticles returns visible stories for the front page or a category.
 func (s *Store) HomepageArticles(categorySlug string, limit int) ([]model.Article, error) {
 	if limit <= 0 {
@@ -639,20 +702,36 @@ func (s *Store) HomepageArticles(categorySlug string, limit int) ([]model.Articl
 		q += ` AND c.slug = ?`
 		args = append(args, categorySlug)
 	}
-	q += ` ORDER BY a.published_at DESC, a.id DESC LIMIT ?`
-	args = append(args, limit)
+	// Stable per edition. Each priority step adds up to 30 minutes of
+	// randomized delay. Even a priority 10 story can lead the page.
+	if len(args) == 0 {
+		q += ` ORDER BY a.published_at - f.importance * ((a.id * 1103515245 + ? * 123457) % 1801) DESC, a.id DESC`
+		args = append(args, time.Now().Unix()/1800)
+	} else {
+		q += ` ORDER BY a.published_at DESC, a.id DESC`
+	}
 	rows, err := s.db.Query(q, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+	urls, titles := map[string]bool{}, map[string]bool{}
 	var out []model.Article
 	for rows.Next() {
 		a, err := scanArticle(rows)
 		if err != nil {
 			return nil, err
 		}
+		link := storyURL(a.URL)
+		title := strings.Join(strings.Fields(strings.ToLower(a.Title)), " ")
+		if link != "" && urls[link] || title != "" && titles[title] {
+			continue
+		}
+		urls[link], titles[title] = true, true
 		out = append(out, a)
+		if len(out) == limit {
+			break
+		}
 	}
 	return out, rows.Err()
 }

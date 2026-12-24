@@ -7,6 +7,71 @@ import (
 	"news-reader/model"
 )
 
+func TestFrontPageEdition(t *testing.T) {
+	db, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	st := New(db)
+	if err := st.Seed(); err != nil {
+		t.Fatal(err)
+	}
+	cats, err := st.ListCategories()
+	if err != nil || len(cats) < 2 {
+		t.Fatalf("categories: %v", err)
+	}
+	first, err := st.AddFeed(cats[0].ID, "First", "https://example.test/a", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := st.AddFeed(cats[1].ID, "Second", "https://example.test/b", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Importance != 1 || second.Importance != 10 {
+		t.Fatal("priorities not saved")
+	}
+	if err := st.UpdateFeed(first.ID, first.CategoryID, first.Title, true, 11); err == nil {
+		t.Fatal("accepted priority 11")
+	}
+	if err := st.MarkFeedPoll(first.ID, "", "", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	updated := st.LastNewsUpdate("top")
+	if updated == nil {
+		t.Fatal("missing poll time")
+	}
+	if err := st.MarkFeedPoll(first.ID, "", "", "", "timeout"); err != nil {
+		t.Fatal(err)
+	}
+	if got := st.LastNewsUpdate("top"); got == nil || !got.Equal(*updated) {
+		t.Fatal("failed poll changed update time")
+	}
+	now := time.Now()
+	insert := func(f model.Feed, title, link string) int64 {
+		id, _, err := st.UpsertArticle(model.Article{FeedID: f.ID, GUID: link, URL: "https://example.test/" + link, Title: title, PublishedAt: &now})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	a := insert(first, "Un Noël philippin", "a")
+	insert(second, "Un Noël philippin", "b")
+	insert(first, "Vieux-Montréal", "c")
+	insert(second, "Autre titre", "c?utm_source=test#news")
+	b := insert(second, "Sports", "d")
+	stories, err := st.HomepageArticles("top", 3)
+	if err != nil || len(stories) != 3 {
+		t.Fatalf("deduplication: %v %+v", err, stories)
+	}
+	insert(first, "Latest", "e")
+	stories, err = st.EditionArticles("top", []int64{b, a})
+	if err != nil || len(stories) != 2 || stories[0].ID != b || stories[1].ID != a {
+		t.Fatalf("edition: %v %+v", err, stories)
+	}
+}
+
 func TestDisabledFeedSkippedAndHiddenFromHomepage(t *testing.T) {
 	dir := t.TempDir()
 	db, err := Open(dir)

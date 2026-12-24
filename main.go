@@ -91,7 +91,7 @@ func loop(ctx context.Context, core *app.App, poller *feeds.Poller, ex *extract.
 		_ = core.Store.PurgeOld(core.Cfg.ArticleRetentionDays, core.Cfg.DeviceLogRetentionDays)
 	}
 	run()
-	t := time.NewTicker(20 * time.Minute)
+	t := time.NewTicker(30 * time.Minute)
 	defer t.Stop()
 	for {
 		select {

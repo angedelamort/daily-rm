@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -110,9 +111,27 @@ func batteryQuery() string {
 }
 
 func (c *Client) Home(category string, page int) (model.HomePage, error) {
+	return c.loadHome(category, page, false, nil)
+}
+
+func (c *Client) HomeWithScreen(category string, page int, ids []int64) (model.HomePage, error) {
+	return c.loadHome(category, page, true, ids)
+}
+
+func (c *Client) loadHome(category string, page int, screen bool, ids []int64) (model.HomePage, error) {
 	path := fmt.Sprintf("/eink/home?page=%d%s", page, batteryQuery())
 	if category != "" && category != "top" {
 		path = fmt.Sprintf("/eink/category/%s?page=%d%s", category, page, batteryQuery())
+	}
+	if screen {
+		path += "&screen=1"
+		q := url.Values{}
+		for _, id := range ids {
+			q.Add("story", fmt.Sprint(id))
+		}
+		if len(ids) > 0 {
+			path += "&" + q.Encode()
+		}
 	}
 	resp, err := c.do(http.MethodGet, path, nil)
 	if err != nil {

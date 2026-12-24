@@ -15,11 +15,15 @@ import (
 
 // Client caches the last successful forecast.
 type Client struct {
-	http *http.Client
-	mu   sync.Mutex
-	last model.Weather
-	at   time.Time
-	key  string
+	historyMu  sync.Mutex
+	historyKey string
+	history    map[string]float64
+	historyAt  time.Time
+	http       *http.Client
+	mu         sync.Mutex
+	last       model.Weather
+	at         time.Time
+	key        string
 }
 
 // New creates a weather client.
@@ -81,7 +85,10 @@ func (c *Client) Get(lat, lon float64, label, tz string) model.Weather {
 		c.mu.Unlock()
 		return w
 	}
-	prev := c.last
+	var prev model.Weather
+	if c.key == key {
+		prev = c.last
+	}
 	c.mu.Unlock()
 
 	w, err := c.fetch(lat, lon, label, tz)
@@ -95,6 +102,7 @@ func (c *Client) Get(lat, lon float64, label, tz string) model.Weather {
 		prev.Error = err.Error()
 		return prev
 	}
+	go c.historicalHighs(lat, lon, tz, w.Daily)
 	c.last = w
 	c.at = time.Now()
 	c.key = key

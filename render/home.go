@@ -112,7 +112,6 @@ func LayoutHome(page *model.HomePage) {
 // HomeHitLayout returns tappable regions for a homepage model.
 func HomeHitLayout(page model.HomePage) []model.HitBox {
 	var hits []model.HitBox
-	hits = append(hits, model.HitBox{ID: "settings", X: 1108, Y: 20, W: 70, H: 70})
 	if HomeShowsStrips(page) {
 		hits = append(hits, model.HitBox{ID: "weather", X: 36, Y: 150, W: 900, H: 200})
 		if page.Sports.Visible {
@@ -127,6 +126,7 @@ func HomeHitLayout(page model.HomePage) []model.HitBox {
 	}
 	hits = append(hits, homeActionHit("first", 0))
 	hits = append(hits, homeActionHit("reload", 1))
+	hits = append(hits, homeActionHit("settings", 2), homeActionHit("exit", 3))
 	buttons := homeButtons(page)
 	for i := range buttons {
 		slot := homeButtonSlot(buttons, i)
@@ -156,11 +156,10 @@ func DrawHome(page model.HomePage, images map[int64]image.Image) *image.Gray {
 		battLabel = fmt.Sprintf("%d%%", batt)
 	}
 	drawRight(img, 1076, 56, page.Date, 30, 'b', ink)
-	DrawUIIcon(img, "settings", image.Rect(1092, 28, 1144, 80))
 	DrawUIIcon(img, batteryIcon(batt), image.Rect(1156, 32, 1204, 76))
 	drawText(img, 1212, 66, battLabel, 26, 'b', ink)
 	if page.Updated != "" {
-		drawRight(img, 1076, 108, i18n.T(lang, "last_updated")+" "+page.Updated, 24, 'r', soft)
+		drawRight(img, 1076, 108, i18n.T(lang, "feeds_checked")+" "+page.Updated, 24, 'r', soft)
 	}
 	hline(img, 36, 1368, 132, 2)
 
@@ -214,6 +213,8 @@ func DrawHome(page model.HomePage, images map[int64]image.Image) *image.Gray {
 	drawPager(img, page.Page, page.Pages)
 	DrawUIIcon(img, "home", homeActionRect(0))
 	DrawUIIcon(img, "refresh", homeActionRect(1))
+	DrawUIIcon(img, "settings", homeActionRect(2))
+	DrawUIIcon(img, "logout", homeActionRect(3))
 
 	buttons := homeButtons(page)
 	for i, b := range buttons {
@@ -270,6 +271,35 @@ func drawHomeStrips(img *image.Gray, page model.HomePage, lang string) {
 	hline(img, 36, 1368, 348, 2)
 }
 
+func drawCardSource(img *image.Gray, x, y, width, size int, c model.Card) {
+	label := strings.ToUpper(strings.TrimSpace(c.Category))
+	if c.Source != "" && label != "" {
+		label += "  \u00b7"
+	}
+	for size > 16 && textWidth(face(size, 'b'), label) > width*2/3 {
+		size--
+	}
+	if label != "" {
+		// Leave space for the publisher even for custom category names.
+		available := width
+		if c.Source != "" {
+			available = width * 2 / 3
+		}
+		lines := wrap(label, size, 'b', available, 1)
+		if len(lines) == 0 {
+			return
+		}
+		label = lines[0]
+		drawText(img, x, y, label, size, 'b', soft)
+		advance := textWidth(face(size, 'b'), label) + 10
+		x += advance
+		width -= advance
+	}
+	if lines := wrap(c.Source, size, 'i', width, 1); len(lines) > 0 {
+		drawText(img, x, y, lines[0], size, 'i', soft)
+	}
+}
+
 func drawHero(img *image.Gray, hero model.Card, src image.Image, hit model.HitBox, lang string) {
 	tx, width, synLines := 730, 620, 3
 	y := hit.Y + 40
@@ -278,7 +308,7 @@ func drawHero(img *image.Gray, hero model.Card, src image.Image, hit model.HitBo
 	} else {
 		tx, width, synLines = hit.X, hit.W, 6
 	}
-	drawText(img, tx, y, strings.ToUpper(hero.Category), 24, 'b', soft)
+	drawCardSource(img, tx, y, width, 24, hero)
 	y += 52
 	n := drawWrapped(img, tx, y, width, 3, 40, 48, 'b', ink, hero.Title)
 	if n < 1 {
@@ -334,7 +364,7 @@ func drawCard(img *image.Gray, c model.Card, src image.Image, r image.Rectangle,
 			synLines = 4
 		}
 	}
-	drawText(img, r.Min.X, y, strings.ToUpper(c.Category), catSize, 'b', soft)
+	drawCardSource(img, r.Min.X, y, r.Dx(), catSize, c)
 	y += 34
 	n := drawWrapped(img, r.Min.X, y, r.Dx(), titleLines, titleSize, titleLead, 'b', ink, c.Title)
 	if n < 1 {
@@ -358,7 +388,8 @@ func drawCard(img *image.Gray, c model.Card, src image.Image, r image.Rectangle,
 func homeActionRect(side int) image.Rectangle {
 	y := homePagerY - homeActionSize/2
 	if side > 0 {
-		return image.Rect(homeActionRight-homeActionSize, y, homeActionRight, y+homeActionSize)
+		right := homeActionRight - (3-side)*108
+		return image.Rect(right-homeActionSize, y, right, y+homeActionSize)
 	}
 	return image.Rect(homeActionLeft, y, homeActionLeft+homeActionSize, y+homeActionSize)
 }

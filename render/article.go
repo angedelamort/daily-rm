@@ -220,7 +220,7 @@ func DrawArticle(a model.Article, page, pages int, fontName, body string, lead i
 	outline(img, br, 2)
 	DrawUIIcon(img, "arrow_left", image.Rect(back.X+10, back.Y+12, back.X+50, back.Y+52))
 	drawText(img, back.X+56, back.Y+42, i18n.T(lang, "back"), 22, 'b', ink)
-	drawArticleKicker(img, a.Category, a.FeedTitle)
+	drawArticleKicker(img, a.Category, a.Publisher())
 	hline(img, 36, 1368, 92, 2)
 
 	lay := layoutArticle(a, lead, fontName)

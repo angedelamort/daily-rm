@@ -3,11 +3,17 @@ package ui
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"image"
 	"image/png"
+	"net/http"
+	"net/http/httptest"
+	"news-reader/dailyrm/api"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"news-reader/dailyrm/config"
 	"news-reader/model"
@@ -96,5 +102,48 @@ func TestSameServerKeepsPairing(t *testing.T) {
 	}
 	if sameServerURL("http://10.0.0.85:8099", "http://10.0.0.81:9474") {
 		t.Fatal("different hosts must be treated as a server change")
+	}
+}
+
+func TestCachedEditionPrefetch(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		q := r.URL.Query()
+		if q.Get("screen") != "1" {
+			t.Error("expected a single request for hits and pixels")
+		}
+		page := 0
+		if q.Get("page") == "1" {
+			page = 1
+			if q.Get("story") != "21" {
+				t.Error("next page changed edition")
+			}
+		}
+		json.NewEncoder(w).Encode(model.HomePage{Page: page, Pages: 2, Edition: []int64{21, 22}, Screen: []byte{byte(page + 1)}, Hits: []model.HitBox{{ID: "exit", X: page + 1}}})
+	}))
+	defer server.Close()
+	a := &App{client: api.New(server.URL, "token"), category: "top"}
+	front := pageKey{"top", 0}
+	initial := a.requestPage(front, "fr").wait()
+	if initial.err != nil {
+		t.Fatal(initial.err)
+	}
+	a.applyHome(initial)
+	next := a.edition.pages[pageKey{"top", 1}]
+	if next == nil {
+		t.Fatal("page not prefetched")
+	}
+	second := next.wait()
+	if second.err != nil || second.png[0] != 2 || second.home.Hits[0].X != 2 {
+		t.Fatalf("page mismatch %v", second.err)
+	}
+	again := a.requestPage(front, "fr").wait()
+	if again.png[0] != 1 || again.home.Hits[0].X != 1 || requests.Load() != 2 {
+		t.Fatal("back navigation missed cache")
+	}
+	a.edition.started = time.Now().Add(-30 * time.Minute)
+	if res := a.requestPage(front, "fr").wait(); res.err != nil || requests.Load() != 3 {
+		t.Fatal("expired page reused")
 	}
 }

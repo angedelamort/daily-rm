@@ -3,7 +3,7 @@ const view = () => $("#view");
 
 const I18N = {
   en: {
-    nav_preview: "Preview", nav_feeds: "Feeds", nav_articles: "Articles", nav_settings: "Settings",
+    nav_preview: "Preview", importance: "Front page priority (1 = highest)", nav_feeds: "Feeds", nav_articles: "Articles", nav_settings: "Settings",
     nav_devices: "Devices", nav_logs: "Logs", sign_out: "Sign out",
     login_tagline: "Local news and weather for reMarkable.", username: "Username", password: "Password", sign_in: "Sign in",
     preview_title: "Tablet preview", preview_help: "Same 1404×1872 render the reMarkable will show. Click the screen to use homepage buttons, categories, More, weather, sports, tablet Settings, and article Back.",
@@ -28,6 +28,7 @@ const I18N = {
     quotes: "Quotes on the sleep screen", quotes_help: "Quotes stay in the local database. Turn this on to show one on the suspend dashboard.",
     favorite_teams: "Favorite teams (NHL)", add_team: "+ Add team",
     save_settings: "Save settings", settings_saved: "Settings saved.",
+    server_version: "Server version", version_unavailable: "Unavailable",
     geocode_fail: "Could not find that city. Coordinates were left unchanged.",
     devices: "Devices", register: "Register tablet", name: "Name", status: "Status", battery: "Battery", last_seen: "Last seen",
     revoke: "Revoke", no_tablets: "No tablets yet. Preview pairing is optional for the web UI.",
@@ -39,7 +40,7 @@ const I18N = {
     model: "Model", firmware: "Firmware",
   },
   fr: {
-    nav_preview: "Aperçu", nav_feeds: "Flux", nav_articles: "Articles", nav_settings: "Réglages",
+    nav_preview: "Aperçu", importance: "Priorité à la une (1 = maximale)", nav_feeds: "Flux", nav_articles: "Articles", nav_settings: "Réglages",
     nav_devices: "Appareils", nav_logs: "Journaux", sign_out: "Déconnexion",
     login_tagline: "Actualités et météo locales pour reMarkable.", username: "Identifiant", password: "Mot de passe", sign_in: "Connexion",
     preview_title: "Aperçu tablette", preview_help: "Même rendu 1404×1872 que la reMarkable. Cliquez l’écran pour utiliser les boutons, les catégories, Plus, la météo, le sport, les réglages tablette et Retour sur un article.",
@@ -64,6 +65,7 @@ const I18N = {
     quotes: "Citations sur l’écran de veille", quotes_help: "Les citations restent dans la base locale. Activez l’option pour en afficher une sur le tableau de veille.",
     favorite_teams: "Équipes favorites (LNH)", add_team: "+ Ajouter une équipe",
     save_settings: "Enregistrer", settings_saved: "Réglages enregistrés.",
+    server_version: "Version du serveur", version_unavailable: "Indisponible",
     geocode_fail: "Ville introuvable. Les coordonnées n’ont pas été modifiées.",
     devices: "Appareils", register: "Enregistrer la tablette", name: "Nom", status: "État", battery: "Batterie", last_seen: "Vu pour la dernière fois",
     revoke: "Révoquer", no_tablets: "Aucune tablette pour l’instant. L’appariement est facultatif pour l’interface web.",
@@ -505,6 +507,7 @@ async function previewClick(e) {
   try { hp = await api("/preview/home" + q); } catch { return; }
   for (const h of hp.hits || []) {
     if (!hit(h, x, y)) continue;
+    if (h.id === "exit") return location.assign("#/feeds");
     if (h.id === "settings") {
       preview.tab = "settings";
       return renderPreview();
@@ -526,7 +529,7 @@ async function previewClick(e) {
       preview.page = 0;
       return renderPreview();
     }
-    if (h.id === "first") { preview.page = 0; return renderPreview(); }
+    if (h.id === "first") { preview.category = "top"; preview.page = 0; return renderPreview(); }
     if (h.id === "reload") {
       try { await api("/api/feeds/poll", { method: "POST", body: "{}" }); } catch {}
       preview.page = 0;
@@ -578,23 +581,25 @@ async function renderFeeds() {
       <form id="add-feed" class="row">
         <input name="url" placeholder="https://www.lapresse.ca/manchettes/rss" size="48" required>
         <select name="categoryId">${cats.map(c => `<option value="${c.id}">${escapeHtml(catLabel(c))}</option>`).join("")}</select>
+        <label>${t("importance")} <input type="number" name="importance" min="1" max="10" value="5" required style="width:5em"></label>
         <button class="icon-text" title="${escapeAttr(t("add_feed"))}">${icon("plus")} ${t("add_feed")}</button>
         ${iconBtn("refresh", t("poll_now"), `id="poll"`)}
       </form>
       <table>
-        <thead><tr><th>${t("title")}</th><th>${t("category")}</th><th>${t("url")}</th><th>${t("status")}</th><th>${t("last_poll")}</th><th></th></tr></thead>
+        <thead><tr><th>${t("title")}</th><th>${t("category")}</th><th>${t("url")}</th><th>${t("status")}</th><th>${t("importance")}</th><th>${t("last_poll")}</th><th></th></tr></thead>
         <tbody>
           ${feeds.map(f => `<tr class="${f.enabled ? "" : "feed-off"}">
             <td>${escapeHtml(f.title)}</td>
             <td>${categoryChip(cats.find(c => c.id === f.categoryId), f.category)}</td>
             <td class="muted">${escapeHtml(f.url)}</td>
             <td><span class="badge ${f.enabled ? "badge-on" : "badge-off"}">${t(f.enabled ? "enabled" : "disabled")}</span></td>
+            <td><select data-priority="${f.id}" aria-label="${t("importance")} - ${escapeAttr(f.title)}">${Array.from({length:10},(_,i)=>`<option ${i+1===f.importance?"selected":""}>${i+1}</option>`).join("")}</select></td>
             <td>${f.lastError ? `<span class="error">${escapeHtml(f.lastError)}</span>` : (f.lastPoll || "—")}</td>
             <td class="feed-actions">
               ${iconBtn(f.enabled ? "eye_off" : "eye", f.enabled ? t("disable") : t("enable"), `data-toggle="${f.id}" data-enabled="${f.enabled ? "0" : "1"}"`)}
               ${iconBtn("trash", t("remove"), `data-del="${f.id}"`)}
             </td>
-          </tr>`).join("") || `<tr><td colspan="6" class="muted">${t("no_feeds")}</td></tr>`}
+          </tr>`).join("") || `<tr><td colspan="7" class="muted">${t("no_feeds")}</td></tr>`}
         </tbody>
       </table>
     </div>`;
@@ -611,10 +616,22 @@ async function renderFeeds() {
       error.hidden = false;
     }
   };
+  document.querySelectorAll("[data-priority]").forEach(select => {
+    select.onchange = async () => {
+      select.disabled = true;
+      try {
+        await api("/api/feeds/" + select.dataset.priority, {method:"PATCH", body:JSON.stringify({importance:Number(select.value)})});
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        await renderFeeds();
+      }
+    };
+  });
   $("#add-feed").onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    await api("/api/feeds", { method: "POST", body: JSON.stringify({ url: fd.get("url"), categoryId: Number(fd.get("categoryId")) }) });
+    await api("/api/feeds", { method: "POST", body: JSON.stringify({ url: fd.get("url"), importance: Number(fd.get("importance")), categoryId: Number(fd.get("categoryId")) }) });
     renderFeeds();
   };
   $("#poll").onclick = async () => { await api("/api/feeds/poll", { method: "POST", body: "{}" }); renderFeeds(); };
@@ -729,13 +746,20 @@ function timezoneOptions(current) {
 }
 
 async function renderSettings() {
-  const st = await api("/api/settings");
+  const [st, health] = await Promise.all([
+    api("/api/settings"),
+    api("/healthz", { cache: "no-store" }).catch(() => null),
+  ]);
   settingsCache = st;
   uiLang = st.language === "en" ? "en" : "fr";
   applyChrome();
   const teams = (st.favoriteTeams && st.favoriteTeams.length) ? st.favoriteTeams : [{ espnId: "mtl" }];
   view().innerHTML = `
     <form id="settings" class="panel grid-2">
+      <div class="row span-2">
+        <span class="muted">${t("server_version")}</span>
+        <strong>${escapeHtml(health?.version || t("version_unavailable"))}</strong>
+      </div>
       <label>${t("language")}
         <select name="language">
           <option value="fr" ${st.language!=="en"?"selected":""}>${t("french")}</option>

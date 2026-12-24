@@ -129,6 +129,8 @@ func (s *Server) Handler() http.Handler {
 	fs := http.FileServer(http.Dir(s.Static))
 	mux.Handle("GET /style.css", fs)
 	mux.Handle("GET /app.js", fs)
+	mux.Handle("GET /favicon.ico", fs)
+	mux.Handle("GET /daily-reader.png", fs)
 	mux.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServer(http.FS(render.Assets()))))
 	mux.HandleFunc("GET /{$}", s.index)
 	mux.HandleFunc("GET /preview", s.index)
@@ -271,6 +273,7 @@ func (s *Server) listFeeds(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) addFeed(w http.ResponseWriter, r *http.Request) {
 	var body struct {
+		Importance *int   `json:"importance"`
 		URL        string `json:"url"`
 		Title      string `json:"title"`
 		CategoryID int64  `json:"categoryId"`
@@ -288,7 +291,15 @@ func (s *Server) addFeed(w http.ResponseWriter, r *http.Request) {
 	if body.Title == "" {
 		body.Title = body.URL
 	}
-	f, err := s.App.Store.AddFeed(body.CategoryID, body.Title, body.URL)
+	importance := 5
+	if body.Importance != nil {
+		importance = *body.Importance
+	}
+	if importance < 1 || importance > 10 {
+		writeErr(w, 400, "importance must be between 1 and 10")
+		return
+	}
+	f, err := s.App.Store.AddFeed(body.CategoryID, body.Title, body.URL, importance)
 	if err != nil {
 		writeErr(w, 400, err.Error())
 		return
@@ -308,6 +319,7 @@ func pathID(r *http.Request) int64 {
 
 func (s *Server) patchFeed(w http.ResponseWriter, r *http.Request) {
 	var body struct {
+		Importance *int   `json:"importance"`
 		CategoryID int64  `json:"categoryId"`
 		Title      string `json:"title"`
 		Enabled    *bool  `json:"enabled"`
@@ -337,7 +349,15 @@ func (s *Server) patchFeed(w http.ResponseWriter, r *http.Request) {
 	if body.Enabled != nil {
 		en = *body.Enabled
 	}
-	if err := s.App.Store.UpdateFeed(cur.ID, body.CategoryID, body.Title, en); err != nil {
+	importance := cur.Importance
+	if body.Importance != nil {
+		importance = *body.Importance
+	}
+	if importance < 1 || importance > 10 {
+		writeErr(w, 400, "importance must be between 1 and 10")
+		return
+	}
+	if err := s.App.Store.UpdateFeed(cur.ID, body.CategoryID, body.Title, en, importance); err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
@@ -815,6 +835,25 @@ func (s *Server) einkHome(w http.ResponseWriter, r *http.Request) {
 	cat := r.URL.Query().Get("category")
 	if id := r.PathValue("id"); id != "" {
 		cat = id
+	}
+	if r.URL.Query().Get("screen") == "1" {
+		var ids []int64
+		for _, raw := range r.URL.Query()["story"] {
+			id, err := strconv.ParseInt(raw, 10, 64)
+			if err != nil || id <= 0 || len(ids) >= 80 {
+				writeErr(w, 400, "invalid edition")
+				return
+			}
+			ids = append(ids, id)
+		}
+		b, hp, err := s.App.EditionPNG(cat, queryPage(r), ids)
+		if err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		hp.Screen = b
+		writeJSON(w, 200, hp)
+		return
 	}
 	hp, _, err := s.App.Home(cat, queryPage(r))
 	if err != nil {

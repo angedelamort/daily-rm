@@ -68,7 +68,7 @@ func mergeTeamNews(page model.TeamPage, articles []model.Article) []model.TeamNe
 		if matched || !teamArticle(page, art) {
 			continue
 		}
-		item := model.TeamNews{Title: art.Title, Summary: art.Synopsis, Source: art.FeedTitle, URL: art.URL, ArticleID: art.ID}
+		item := model.TeamNews{Title: art.Title, Summary: art.Synopsis, Source: art.Publisher(), URL: art.URL, ArticleID: art.ID}
 		if item.Source == "" {
 			item.Source = "Daily Reader"
 		}

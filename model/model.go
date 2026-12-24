@@ -41,6 +41,7 @@ type MoreItem struct {
 
 // Feed is an RSS/Atom source.
 type Feed struct {
+	Importance   int        `json:"importance"`
 	ID           int64      `json:"id"`
 	CategoryID   int64      `json:"categoryId"`
 	Category     string     `json:"category,omitempty"`
@@ -207,18 +208,19 @@ type HourWX struct {
 
 // DailyWX is one forecast day.
 type DailyWX struct {
-	Date         string  `json:"date"`
-	Weekday      string  `json:"weekday"`
-	HighC        float64 `json:"highC"`
-	LowC         float64 `json:"lowC"`
-	PrecipChance int     `json:"precipChance"`
-	PrecipMm     float64 `json:"precipMm"`
-	UVIndex      float64 `json:"uvIndex"`
-	WindKmh      float64 `json:"windKmh"`
-	Sunrise      string  `json:"sunrise,omitempty"`
-	Sunset       string  `json:"sunset,omitempty"`
-	Code         int     `json:"code"`
-	Icon         string  `json:"icon"`
+	HistoricalHigh *float64 `json:"historicalHigh,omitempty"`
+	Date           string   `json:"date"`
+	Weekday        string   `json:"weekday"`
+	HighC          float64  `json:"highC"`
+	LowC           float64  `json:"lowC"`
+	PrecipChance   int      `json:"precipChance"`
+	PrecipMm       float64  `json:"precipMm"`
+	UVIndex        float64  `json:"uvIndex"`
+	WindKmh        float64  `json:"windKmh"`
+	Sunrise        string   `json:"sunrise,omitempty"`
+	Sunset         string   `json:"sunset,omitempty"`
+	Code           int      `json:"code"`
+	Icon           string   `json:"icon"`
 }
 
 // AirWX is Open-Meteo air-quality now.
@@ -337,6 +339,7 @@ type HitBox struct {
 
 // Card is one homepage story.
 type Card struct {
+	Source      string `json:"source,omitempty"`
 	ArticleID   int64  `json:"articleId"`
 	Category    string `json:"category"`
 	Title       string `json:"title"`
@@ -350,6 +353,8 @@ type Card struct {
 
 // HomePage is the tablet homepage model.
 type HomePage struct {
+	Edition      []int64      `json:"edition,omitempty"`
+	Screen       []byte       `json:"screen,omitempty"`
 	Page         int          `json:"page"`
 	Pages        int          `json:"pages"`
 	Category     string       `json:"category"`

@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS feeds (
   enabled       INTEGER NOT NULL DEFAULT 1,
   etag          TEXT NOT NULL DEFAULT '',
   last_modified TEXT NOT NULL DEFAULT '',
+  importance INTEGER NOT NULL DEFAULT 5 CHECK(importance BETWEEN 1 AND 10),
+  last_success INTEGER NOT NULL DEFAULT 0,
   last_poll     INTEGER NOT NULL DEFAULT 0,
   last_error    TEXT NOT NULL DEFAULT ''
 );
@@ -165,6 +167,25 @@ func Open(dataPath string) (*sql.DB, error) {
 
 func migrate(db *sql.DB) error {
 	var n int
+	for _, column := range []string{"importance", "last_success"} {
+		if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('feeds') WHERE name=?", column).Scan(&n); err != nil {
+			return err
+		}
+		if n == 0 {
+			definition := "importance INTEGER NOT NULL DEFAULT 5 CHECK(importance BETWEEN 1 AND 10)"
+			if column == "last_success" {
+				definition = "last_success INTEGER NOT NULL DEFAULT 0"
+			}
+			if _, err := db.Exec("ALTER TABLE feeds ADD COLUMN " + definition); err != nil {
+				return err
+			}
+			if column == "last_success" {
+				if _, err := db.Exec("UPDATE feeds SET last_success=last_poll WHERE last_error=''"); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('categories') WHERE name = 'builtin'`).Scan(&n); err != nil {
 		return err
 	}

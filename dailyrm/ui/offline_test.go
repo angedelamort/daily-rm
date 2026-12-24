@@ -72,6 +72,26 @@ func TestConnectingScreenCanExit(t *testing.T) {
 	}
 }
 
+func TestSettingsPowerOffActionVisible(t *testing.T) {
+	dev := &memFB{w: model.EinkWidth, h: model.EinkHeight}
+	app := New(&config.Config{}, "", nil, nil, dev, nil)
+	app.openSettings("")
+	for _, hit := range app.settingsHits {
+		if hit.ID == "poweroff" {
+			if hit.Y+hit.H > model.EinkHeight {
+				t.Fatal("power-off action is outside the screen")
+			}
+			for _, row := range app.settingRows() {
+				if row == hit.ID {
+					return
+				}
+			}
+			t.Fatal("power-off action cannot be selected with the hardware buttons")
+		}
+	}
+	t.Fatal("power-off action has no touch target")
+}
+
 func hasOfflineHit(hits []model.HitBox, id string) bool {
 	for _, h := range hits {
 		if h.ID == id {

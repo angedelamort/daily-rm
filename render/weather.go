@@ -3,6 +3,7 @@ package render
 import (
 	"fmt"
 	"image"
+	"math"
 	"strings"
 	"time"
 
@@ -45,9 +46,14 @@ func DrawWeatherPage(v model.SuspendView) *image.Gray {
 	hline(img, 36, 1368, 96, 2)
 
 	wx := v.Weather
-	DrawWeatherIcon(img, 48, 118, 120, wx.Current.Icon)
-	drawText(img, 188, 188, degC(wx.Current.TempC), 64, 'b', ink)
-	drawText(img, 188, 228, i18n.T(lang, "feels_like")+" "+degC(wx.Current.FeelsC), 22, 'r', muted)
+	drawText(img, 48, 142, i18n.T(lang, "today"), 26, 'b', ink)
+	DrawWeatherIcon(img, 42, 160, 148, wx.Current.Icon)
+	drawText(img, 202, 240, degC(wx.Current.TempC), 80, 'b', ink)
+	drawText(img, 204, 282, i18n.T(lang, "feels_like")+" "+degC(wx.Current.FeelsC), 23, 'r', muted)
+	if len(wx.Daily) > 0 {
+		drawText(img, 204, 330, hiLo(wx.Daily[0]), 30, 'b', ink)
+	}
+	vline(img, 488, 120, 338, 2)
 
 	metrics := []struct {
 		icon, label, value string
@@ -114,46 +120,18 @@ func DrawWeatherPage(v model.SuspendView) *image.Gray {
 	}
 	hline(img, 36, 1368, 760, 2)
 
-	drawText(img, 48, 796, i18n.T(lang, "week"), 22, 'b', ink)
-	week := wx.Daily
-	if len(week) > 7 {
-		week = week[:7]
-	}
-	colW := 186
-	for i, d := range week {
-		x := 48 + i*colW
-		label := weekdayLabel(d, lang)
-		drawCentered(img, image.Rect(x, 808, x+colW-10, 838), label, 18, 'b', ink)
-		DrawWeatherIcon(img, x+58, 842, 56, d.Icon)
-		drawCentered(img, image.Rect(x, 904, x+colW-10, 934), hiLo(d), 20, 'b', ink)
-		drawCentered(img, image.Rect(x, 934, x+colW-10, 960), fmt.Sprintf("%d%%", d.PrecipChance), 16, 'r', muted)
-	}
-	hline(img, 36, 1368, 976, 2)
-
-	drawText(img, 48, 1012, i18n.T(lang, "fortnight"), 22, 'b', ink)
 	days := wx.Daily
 	if len(days) > 14 {
 		days = days[:14]
 	}
-	for i, d := range days {
-		col := i / 7
-		row := i % 7
-		x := 48 + col*670
-		y := 1036 + row*100
-		DrawWeatherIcon(img, x, y, 52, d.Icon)
-		drawText(img, x+64, y+24, weekdayLabel(d, lang), 20, 'b', ink)
-		drawText(img, x+64, y+52, d.Date, 16, 'r', muted)
-		drawText(img, x+280, y+36, hiLo(d), 22, 'b', ink)
-		extra := fmt.Sprintf("%d%%", d.PrecipChance)
-		if d.PrecipMm > 0 {
-			extra += fmt.Sprintf("  %.1f mm", d.PrecipMm)
+	if len(days) > 1 {
+		end := min(7, len(days))
+		forecastRow(img, days[1:end], lang, 810, 6, false)
+		if len(days) > 7 {
+			forecastRow(img, days[7:], lang, 1150, 7, true)
 		}
-		if d.WindKmh > 0 {
-			extra += fmt.Sprintf("  %.0f km/h", d.WindKmh)
-		}
-		drawText(img, x+430, y+36, extra, 18, 'r', muted)
+		temperatureTrend(img, days, lang)
 	}
-
 	if wx.Stale || v.Stale {
 		drawText(img, 48, 1848, i18n.T(lang, "stale"), 16, 'r', muted)
 	}
@@ -171,4 +149,87 @@ func weekdayLabel(d model.DailyWX, lang string) string {
 
 func hiLo(d model.DailyWX) string {
 	return strings.TrimSuffix(degC(d.HighC), "C") + " / " + strings.TrimSuffix(degC(d.LowC), "C")
+}
+
+func forecastRow(img *image.Gray, days []model.DailyWX, lang string, y, cols int, compact bool) {
+	key, icon, size, step := "next_six", 86, 30, 54
+	if compact {
+		key, icon, size, step = "second_week", 54, 22, 36
+	}
+	drawText(img, 48, y, i18n.T(lang, key), 26, 'b', ink)
+	width := 1316 / cols
+	for i, d := range days {
+		cx := 48 + i*width + width/2
+		center := func(top, height int, label string, px int, kind byte) {
+			drawCentered(img, image.Rect(cx-width/2, top, cx+width/2, top+height), label, px, kind, ink)
+		}
+		label := weekdayLabel(d, lang)
+		if date, err := time.Parse(time.DateOnly, d.Date); err == nil {
+			label += date.Format(" 02/01")
+		}
+		center(y+20, 40, label, size-4, 'b')
+		DrawWeatherIcon(img, cx-icon/2, y+66, icon, d.Icon)
+		base := y + 74 + icon
+		center(base, step, hiLo(d), size, 'b')
+		center(base+step, 32, fmt.Sprintf("%d%%   %.0f km/h", d.PrecipChance, d.WindKmh), max(size-10, 17), 'r')
+		if !compact {
+			center(base+step+36, 30, fmt.Sprintf("%.1f mm", d.PrecipMm), 19, 'r')
+		}
+	}
+	bottom := y + 290
+	if compact {
+		bottom = y + 218
+	}
+	hline(img, 36, 1368, bottom, 2)
+}
+
+func temperatureTrend(img *image.Gray, days []model.DailyWX, lang string) {
+	drawText(img, 48, 1420, i18n.T(lang, "high_trend"), 26, 'b', ink)
+	hi, lo := days[0].HighC, days[0].HighC
+	history := false
+	for _, d := range days {
+		hi = math.Max(hi, d.HighC)
+		lo = math.Min(lo, d.HighC)
+		if d.HistoricalHigh != nil {
+			history = true
+			hi = math.Max(hi, *d.HistoricalHigh)
+			lo = math.Min(lo, *d.HistoricalHigh)
+		}
+	}
+	if history {
+		for x := 878; x < 978; x += 18 {
+			fill(img, image.Rect(x, 1412, x+11, 1416), muted)
+		}
+		drawText(img, 996, 1420, i18n.T(lang, "past_high"), 22, 'r', ink)
+	}
+	hi = math.Ceil(hi) + 1
+	lo = math.Floor(lo) - 1
+	y := func(t float64) int { return 1480 + int(266*(hi-t)/(hi-lo)) }
+	for j := 0; j <= 2; j++ {
+		t := lo + float64(j)*(hi-lo)/2
+		drawRight(img, 102, y(t)+8, fmt.Sprintf("%g", t), 20, 'r', ink)
+		fill(img, image.Rect(118, y(t), 1358, y(t)+1), muted)
+	}
+	for i, d := range days {
+		x := 144 + i*91
+		if date, err := time.Parse(time.DateOnly, d.Date); err == nil {
+			drawCentered(img, image.Rect(x-44, 1770, x+44, 1812), date.Format("02/01"), 18, 'r', ink)
+		}
+		if i > 0 {
+			prev := days[i-1]
+			for k := -2; k <= 2; k++ {
+				lineBres(img, x-91, y(prev.HighC)+k, x, y(d.HighC)+k, ink)
+			}
+			if d.HistoricalHigh != nil && prev.HistoricalHigh != nil {
+				start, end := y(*prev.HistoricalHigh), y(*d.HistoricalHigh)
+				for j := 0; j < 91; j += 18 {
+					for k := -1; k <= 1; k++ {
+						lineBres(img, x-91+j, start+(end-start)*j/91+k, x-91+j+10, start+(end-start)*(j+10)/91+k, muted)
+					}
+				}
+			}
+		}
+		circle(img, x, y(d.HighC), 8, ink, true)
+		drawCentered(img, image.Rect(x-44, y(d.HighC)-40, x+44, y(d.HighC)-12), fmt.Sprintf("%.0f", d.HighC), 20, 'b', ink)
+	}
 }
