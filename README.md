@@ -19,16 +19,16 @@ Login: `admin` / `admin` on an empty database. Windows Firewall may block the ta
 ```powershell
 # Tablet binaries
 $env:GOOS="linux"; $env:GOARCH="arm"; $env:GOARM="7"; $env:CGO_ENABLED="0"
-go build -ldflags="-s -w" -o dist/daily-rm ./cmd/daily-rm
-go build -ldflags="-s -w" -o dist/daily-suspend ./cmd/daily-suspend
-go build -ldflags="-s -w" -o dist/daily-rm-launcher ./cmd/daily-rm-launcher
+go build -ldflags="-s -w" -o dist/daily-rm-linux-armv7 ./cmd/daily-rm
+go build -ldflags="-s -w" -o dist/daily-suspend-linux-armv7 ./cmd/daily-suspend
+go build -ldflags="-s -w" -o dist/daily-rm-launcher-linux-armv7 ./cmd/daily-rm-launcher
 ```
 
-Install notes: [daily-rm/README.md](daily-rm/README.md). Implementation plan: [PLAN.md](PLAN.md).
+First tablet install, including the My Files launcher: [daily-rm/README.md](daily-rm/README.md). Implementation plan: [PLAN.md](PLAN.md).
 
 ## Releases
 
-Tag `v*` to publish GHCR images, Synology tarballs, `daily-rm-linux-armv7` and `daily-suspend-linux-armv7`, same pattern as yomi-reader. The tablet **Check for update** flow downloads those GitHub assets, so later Daily Reader upgrades do not need USB.
+Tag `v*` to publish GHCR images, Synology tarballs, `daily-rm-linux-armv7`, `daily-suspend-linux-armv7`, and `daily-rm-launcher-linux-armv7`, same pattern as yomi-reader. The tablet **Check for update** flow downloads those GitHub assets, so later Daily Reader upgrades do not need USB.
 
 ## Configuration
 
