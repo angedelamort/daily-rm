@@ -852,6 +852,7 @@ func (s *Server) einkHome(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		hp.Screen = b
+		hp.ServerVersion = s.Version
 		writeJSON(w, 200, hp)
 		return
 	}
@@ -860,6 +861,7 @@ func (s *Server) einkHome(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
+	hp.ServerVersion = s.Version
 	writeJSON(w, 200, hp)
 }
 

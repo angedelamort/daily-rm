@@ -353,24 +353,25 @@ type Card struct {
 
 // HomePage is the tablet homepage model.
 type HomePage struct {
-	Edition      []int64      `json:"edition,omitempty"`
-	Screen       []byte       `json:"screen,omitempty"`
-	Page         int          `json:"page"`
-	Pages        int          `json:"pages"`
-	Category     string       `json:"category"`
-	SectionTitle string       `json:"sectionTitle,omitempty"`
-	Language     string       `json:"language,omitempty"`
-	ShowStrips   bool         `json:"showStrips"`
-	Date         string       `json:"date"`
-	Updated      string       `json:"updated"`
-	Battery      *int         `json:"battery,omitempty"`
-	Weather      Weather      `json:"weather"`
-	Sports       SportsChip   `json:"sports"`
-	Hero         *Card        `json:"hero,omitempty"`
-	Cards        []Card       `json:"cards"`
-	Categories   []HitBox     `json:"categories"`
-	HomeButtons  []HomeButton `json:"homeButtons,omitempty"`
-	Hits         []HitBox     `json:"hits"`
+	ServerVersion string       `json:"serverVersion,omitempty"`
+	Edition       []int64      `json:"edition,omitempty"`
+	Screen        []byte       `json:"screen,omitempty"`
+	Page          int          `json:"page"`
+	Pages         int          `json:"pages"`
+	Category      string       `json:"category"`
+	SectionTitle  string       `json:"sectionTitle,omitempty"`
+	Language      string       `json:"language,omitempty"`
+	ShowStrips    bool         `json:"showStrips"`
+	Date          string       `json:"date"`
+	Updated       string       `json:"updated"`
+	Battery       *int         `json:"battery,omitempty"`
+	Weather       Weather      `json:"weather"`
+	Sports        SportsChip   `json:"sports"`
+	Hero          *Card        `json:"hero,omitempty"`
+	Cards         []Card       `json:"cards"`
+	Categories    []HitBox     `json:"categories"`
+	HomeButtons   []HomeButton `json:"homeButtons,omitempty"`
+	Hits          []HitBox     `json:"hits"`
 }
 
 // SuspendStory is a short title shown on the sleep dashboard.

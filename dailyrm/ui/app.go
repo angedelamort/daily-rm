@@ -830,7 +830,13 @@ func (a *App) drawSettings() {
 	drawUIText(img, 50, 524, a.tr("set_font_sample"), articleFontPx(selected), false)
 
 	drawUIText(img, 50, 590, a.tr("set_version"), 28, true)
-	drawUIText(img, 620, 590, clip(update.Version, 36), 22, false)
+	drawUIText(img, 370, 590, clip(update.Version, 18), 22, false)
+	serverVersion := a.home.ServerVersion
+	if serverVersion == "" {
+		serverVersion = "?"
+	}
+	drawUIText(img, 710, 590, a.tr("set_server_version"), 28, true)
+	drawUIText(img, 1050, 590, clip(serverVersion, 18), 22, false)
 	fill(img, image.Rect(48, 618, 1356, 619), color.Gray{Y: 40})
 
 	labels := map[string]string{

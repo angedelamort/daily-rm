@@ -40,6 +40,15 @@ First tablet install, including the My Files launcher: [daily-rm/README.md](dail
 
 Tag `v*` to publish GHCR images, Synology tarballs, `daily-rm-linux-armv7`, `daily-suspend-linux-armv7`, and `daily-rm-launcher-linux-armv7`, same pattern as yomi-reader. The tablet **Check for update** flow downloads those GitHub assets, so later Daily Reader upgrades do not need USB.
 
+### Updating the server
+
+The tablet checks the app only. The server draws the home screen, including the pager buttons, and removes duplicate stories. Check its version at `http://<server>:8099/healthz`.
+
+- **Registry**: Set the Compose service image to `ghcr.io/angedelamort/news-reader:0.1.6` (replace `0.1.6` with the desired release without the leading v). Run `docker compose up -d --pull always --no-build news-reader`.
+- **Offline Synology**: Import the matching `news-reader-v0.1.6.tar.gz` from GitHub Releases and recreate the container with the existing data volume and settings.
+
+Verify `/healthz` and refresh the tablet home screen.
+
 ## Configuration
 
 See `.env.example`. Defaults: port `8099`, timezone `America/Toronto`, weather Montréal.
