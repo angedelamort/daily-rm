@@ -2,6 +2,16 @@
 
 Native reMarkable 1 client for Daily Reader. The tablet displays server-rendered 1404×1872 screens.
 
+## Screenshots
+
+| Suspend dashboard | Homepage |
+| :---: | :---: |
+| ![Suspend dashboard](../docs/screenshots/suspend.png) | ![Daily Reader homepage](../docs/screenshots/home.png) |
+
+| Weather | Sports |
+| :---: | :---: |
+| ![Weather](../docs/screenshots/weather.png) | ![Sports](../docs/screenshots/sports.png) |
+
 ## Install (USB SSH)
 
 Password: Settings → Help → Copyrights and licenses. USB address `10.11.99.1`.

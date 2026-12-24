@@ -4,6 +4,16 @@ Self-hosted news and weather for a reMarkable 1. The Go server (`news-reader`) p
 
 GitHub: [angedelamort/daily-rm](https://github.com/angedelamort/daily-rm)
 
+## Screenshots
+
+| Suspend dashboard | Homepage |
+| :---: | :---: |
+| ![Suspend dashboard](docs/screenshots/suspend.png) | ![Daily Reader homepage](docs/screenshots/home.png) |
+
+| Weather | Sports |
+| :---: | :---: |
+| ![Weather](docs/screenshots/weather.png) | ![Sports](docs/screenshots/sports.png) |
+
 ## Quick start
 
 ```powershell
